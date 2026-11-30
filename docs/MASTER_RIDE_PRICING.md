@@ -6,6 +6,10 @@ Ride pricing schemes select master classes and their order. Names, prices and el
 
 The public **Ride prices (live data)** content element reads the active, publicly visible master list once. It does not render every scheme, so classes are not repeated or assigned conflicting prices. The table displays Class name and Price only; entry type and rider eligibility remain in the underlying pricing data.
 
+Add and Edit open a dedicated editor view without the class list. Save reloads the
+list; Cancel and Back return without saving. Shared admin table controls retain
+the list filters, sorting and pagination in the current browser tab.
+
 ## Calendar ride descriptions
 
 Pricing Schemes → Master Ride Classes & Prices → Calendar descriptions edits the

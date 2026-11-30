@@ -33,6 +33,7 @@ $classes=fetchMasterRideClasses($pdo);
 $byId=array_column($classes,null,'id');
 if($id && !isset($byId[$id])){http_response_code(404);exit('Ride class not found.');}
 $editing=$id>0 || isset($_GET['new']);
+if ($editing) $tab = 'classes';
 $record=$byId[$id]??['class_id'=>0,'class_name'=>'','class_code'=>'','class_group'=>'PR','distance_km'=>'','price'=>'','foreign_recognition_price'=>'','is_member_price'=>0,'is_junior_ride'=>0,'rider_eligibility'=>'all','sort_order'=>10,'is_active'=>1,'show_on_public'=>1];
 if(($_SERVER['REQUEST_METHOD']??'GET')==='POST' && ($_POST['action']??'') !== 'save_calendar_labels'){
     if((int)($_POST['class_id']??0)!==$id){http_response_code(400);exit('Invalid ride class.');}
@@ -42,11 +43,17 @@ if(($_SERVER['REQUEST_METHOD']??'GET')==='POST' && ($_POST['action']??'') !== 's
 }
 admin_layout_start('Ride Classes & Prices','pricing_schemes');
 ?>
+<?php if ($editing): ?>
+<?php require __DIR__ . '/../views/back_navigation_styles.php'; ?>
+<?php echo render_back_navigation('ride_classes.php', 'Back to Ride Classes & Prices', 'Ride class navigation'); ?>
+<div class="mb-3"><h5><?php echo $id ? 'Edit Ride Class' : 'Add Ride Class'; ?></h5><p class="text-muted mb-0">Update the master class details. Existing events retain their saved prices.</p></div>
+<?php else: ?>
 <div class="d-flex justify-content-between align-items-center mb-3"><div><h5>Ride Classes &amp; Prices</h5><p class="text-muted mb-0">Standard prices and eligibility shared by every ride pricing scheme. Existing events retain their saved prices.</p></div><div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="pricing_schemes.php">Pricing Schemes</a><a class="btn btn-success" href="ride_classes.php?new=1">Add Ride Class</a></div></div>
 <ul class="nav nav-tabs admin-tabs mb-3" aria-label="Ride class settings">
     <li class="nav-item"><a class="nav-link <?= $tab === 'classes' ? 'active' : '' ?>" <?= $tab === 'classes' ? 'aria-current="page"' : '' ?> href="ride_classes.php">Classes &amp; Prices</a></li>
     <li class="nav-item"><a class="nav-link <?= $tab === 'calendar-labels' ? 'active' : '' ?>" <?= $tab === 'calendar-labels' ? 'aria-current="page"' : '' ?> href="ride_classes.php?tab=calendar-labels">Calendar descriptions</a></li>
 </ul>
+<?php endif; ?>
 <?php if ($tab === 'calendar-labels'): ?>
 <form method="post" action="ride_classes.php?tab=calendar-labels" class="card-soft p-4">
     <?= csrf_input() ?><input type="hidden" name="action" value="save_calendar_labels">
@@ -73,9 +80,10 @@ admin_layout_start('Ride Classes & Prices','pricing_schemes');
 <div class="col-md-4"><label class="form-label" for="sort_order">Display Order</label><input class="form-control" name="sort_order" id="sort_order" type="number" min="0" value="<?php echo (int)$record['sort_order']; ?>"></div>
 <div class="col-12 d-flex gap-4 flex-wrap"><?php foreach(['is_member_price'=>'Members Only','is_junior_ride'=>'Accompanying Adult Required','is_active'=>'Active','show_on_public'=>'Show On Public Ride Pricing'] as $key=>$label): ?><label class="form-check-label"><input class="form-check-input me-1" type="checkbox" name="<?php echo $key; ?>" value="1" <?php echo !empty($record[$key])?'checked':''; ?>><?php echo $label; ?></label><?php endforeach; ?></div>
 <div class="col-12"><button class="btn btn-success">Save Ride Class</button> <a class="btn btn-outline-secondary" href="ride_classes.php">Cancel</a></div></div></form>
-<?php endif; ?>
+<?php else: ?>
 <div class="card-soft p-3 table-responsive"><table class="table align-middle"><thead><tr><th>Order</th><th>Class</th><th>Type</th><th>Rider</th><th>Entry</th><th>Price</th><th>Public</th><th>Status</th><th></th></tr></thead><tbody>
 <?php foreach($classes as $row): ?><tr><td><?php echo (int)$row['sort_order']; ?></td><td><?php echo h($row['class_name']); ?><small class="d-block text-muted"><?php echo h($row['class_code']); ?></small></td><td><?php echo h($row['class_group']); ?></td><td><?php echo h(ucfirst($row['rider_eligibility'])); ?></td><td><?php echo $row['is_member_price']?'Member':'Non-Member'; ?></td><td><?php echo format_price($row['price']); ?></td><td><?php echo $row['show_on_public']?'Yes':'No'; ?></td><td><?php echo $row['is_active']?'Active':'Inactive'; ?></td><td><a class="btn btn-sm btn-outline-success" href="ride_classes.php?id=<?php echo (int)$row['id']; ?>">Edit</a></td></tr><?php endforeach; ?>
 </tbody></table></div>
+<?php endif; ?>
 <?php endif; ?>
 <?php admin_layout_end(); ?>

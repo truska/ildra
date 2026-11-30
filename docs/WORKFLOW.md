@@ -897,3 +897,22 @@ five-year age boundaries and the existing desktop/mobile Another Person modal
 checks passed with the revised message. The dictionary scan was repeated after
 corrections. No database content was read or changed during this copy review,
 and no deployment or email send was performed.
+
+## 43. Ride class editor and start-time banners — 30 November 2026
+
+Master Ride Classes & Prices now shows Add/Edit as a dedicated editor view,
+without the list underneath. Save reloads the list; Cancel and Back return
+without saving. The shared admin table controls retain filters, sorting and
+pagination in the current browser tab.
+
+Ride entry and Rider Notes banners combine the start and last ride-out times
+under **Start Times Between**, formatted as `9:00 AM - 1:30 PM`. The ride banners
+use four equal desktop columns and stack on mobile. Missing times show TBC;
+non-ride event pages retain separate Start Time and End Time fields.
+
+Verification: changed PHP files pass syntax checks; isolated template rendering
+checks cover separate list/add/edit/calendar views and both ride banners.
+Shared PHP table-state tests pass. Browser checks passed navigation contexts,
+filter/sort/pagination retention, editor opt-out and mobile checks; the wider
+suite subsequently timed out on an unrelated Payment Requests action selector.
+No database changes, Stripe operations or staging deployment were performed.
