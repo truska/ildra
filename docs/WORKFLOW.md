@@ -980,3 +980,20 @@ fallback is used. Following siblings are removed through enclosing containers,
 keeping nested HTML and links balanced. Short reports remain unchanged. Isolated
 checks cover complete and nested paragraphs, long-first-paragraph fallback, links,
 entities and exact boundaries; PHP syntax and Git whitespace checks pass.
+
+## 46. Separate News and Ride Reports admin tabs — 1 December 2026
+
+Admin → News opens the News tab, listing only ordinary news and offering Add
+News. The second tab, Ride Reports, lists existing reports with Edit/View/Delete
+and no creation action; reports continue to originate from past-event Add Report.
+Both tabs retain headline search, creator/publication filters, sorting and
+pagination, with counts before filtering. The redundant Type column is removed;
+reports use Report headline and both tabs label the date Publication date.
+Filter/Clear and delete redirects preserve the active tab. Reports opened from
+this list carry their tab context through Save and Back; reports opened from
+Events retain the existing Events return route. Public news/report pages and
+shared database records are unchanged.
+
+Validation: PHP syntax and Git whitespace checks passed. Isolated mixed-record
+rendering checks verify type separation, Add News visibility, headline filtering,
+active-view form state and report editor context without database writes.
