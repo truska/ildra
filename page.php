@@ -181,7 +181,7 @@ foreach ($pageElements as &$pageElement) {
 unset($pageElement);
 foreach ($pageElements as &$pageElement) {
     if (($pageElement['content_type'] ?? 'rich_text') !== 'news_list') continue;
-    $newsArticles = fetchNewsArticles($pdo, true);
+    $newsArticles = fetchNewsArticles($pdo, true, true);
     ob_start(); ?>
     <div class="news-list mt-4">
         <?php if ($newsArticles): ?>
@@ -198,7 +198,7 @@ foreach ($pageElements as &$pageElement) {
                         <a class="card h-100 text-decoration-none text-reset shadow-sm overflow-hidden" href="<?php echo h($newsUrl); ?>">
                             <?php if ($newsImageUrl !== ''): ?><img class="card-img-top" style="height:210px;object-fit:cover" src="<?php echo h($newsImageUrl); ?>" alt="<?php echo h((string)($newsImage['alt_text'] ?? $newsArticle['headline'])); ?>"><?php else: echo mediaPlaceholderHtml($basePath, true); endif; ?>
                             <div class="card-body d-flex flex-column">
-                                <div class="d-flex justify-content-between align-items-center gap-2 mb-1"><span class="small text-muted"><?php echo h(format_display_date($newsArticle['published_at'] ?? $newsArticle['created_at'], '')); ?></span><?php if (($newsArticle['article_type'] ?? 'news') === 'ride_report'): ?><span class="badge text-bg-success">Ride Report</span><?php endif; ?></div>
+                                <div class="d-flex justify-content-between align-items-center gap-2 mb-1"><span class="small text-muted"><?php echo h(format_display_date($newsArticle['listing_date'] ?? null, 'Date TBC')); ?></span><?php if (($newsArticle['article_type'] ?? 'news') === 'ride_report'): ?><span class="badge text-bg-success">Ride Report</span><?php endif; ?></div>
                                 <h3 class="h5 card-title"><?php echo h((string)$newsArticle['headline']); ?></h3>
                                 <?php if (!empty($newsArticle['subheading'])): ?><p class="card-text small text-muted mb-0"><?php echo h((string)$newsArticle['subheading']); ?></p><?php endif; ?>
                                 <span class="text-success fw-semibold small mt-auto pt-3">Read story</span>
@@ -338,9 +338,8 @@ foreach ($pageElements as &$pageElement) {
                 continue;
             }
             $rideReport = $publishedRideReportsByEvent[(int)$event['id']] ?? null;
-            $excerptHtml = (string)($rideReport['body_html'] ?? '');
-            $rideExcerpt = rich_html_first_paragraph_excerpt($excerptHtml) ?: 'Ride report to follow';
-            $reportUrl = $rideReport ? $basePath . '/ride-reports/' . (int)$event['id'] . '-' . rawurlencode((string)$rideReport['slug']) : '';
+            $hasRideReportContent = $rideReport && ride_report_has_content($pdo, $rideReport);
+            $reportUrl = $hasRideReportContent ? $basePath . '/ride-reports/' . (int)$event['id'] . '-' . rawurlencode((string)$rideReport['slug']) : '';
             $classes = class_names_from_pricing_rows(fetchEventPricingRows($pdo, (int)$event['id']));
             if (!$classes) $classes = class_names_from_classes_offered($event['classes_offered'] ?? '');
             $classes = calendar_ride_type_descriptions($classes, $siteSettings);
@@ -352,10 +351,9 @@ foreach ($pageElements as &$pageElement) {
                         <div class="fs-5 fw-bold"><?php echo h((string)$event['title']); ?></div>
                         <?php if ($venueLabel !== ''): ?><div class="text-muted small"><?php echo h($venueLabel); ?></div><?php endif; ?>
                         <?php if ($classes): ?><div class="text-muted small mt-1">Classes: <?php echo h(implode(', ', $classes)); ?></div><?php endif; ?>
-                        <?php if ($rideExcerpt !== ''): ?><div class="text-muted small mt-1 fst-italic"><?php echo h($rideExcerpt); ?></div><?php endif; ?>
                     </div>
                     <div class="col-12 col-lg-3 d-flex justify-content-lg-end">
-                        <?php if ($rideReport): ?><a class="btn btn-sm btn-outline-success" href="<?php echo h($reportUrl); ?>">Ride Report and Results</a><?php endif; ?>
+                        <?php if ($hasRideReportContent): ?><a class="btn btn-sm btn-outline-success" href="<?php echo h($reportUrl); ?>">Ride Report and Results</a><?php endif; ?>
                     </div>
                 </div>
             </div>

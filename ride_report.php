@@ -22,14 +22,10 @@ if (!$event || !$report || (strtolower((string)($event['status'] ?? '')) !== 'pu
 
 $reportHtml = (string)($report['body_html'] ?? '');
 $resultsHtml = (string)($report['results_html'] ?? '');
-$reportExcerpt = rich_html_first_paragraph_excerpt($reportHtml) ?: 'Ride report to follow';
-$hasReportText = trim(preg_replace('/[\s\x{00a0}]+/u', ' ', rich_html_plain_text($reportHtml)) ?? '') !== '';
-$hasResultsText = trim(preg_replace('/[\s\x{00a0}]+/u', ' ', rich_html_plain_text($resultsHtml)) ?? '') !== '';
+$hasReportText = rich_html_has_content($reportHtml);
+$hasResultsText = rich_html_has_content($resultsHtml);
 
 $eventPricingRows = $event ? fetchEventPricingRows($pdo, $eventId) : [];
-$eventImageBatch = $event ? mediaBatchFind($pdo, 'event_images', 'event', $eventId) : null;
-$eventImages = $eventImageBatch ? mediaBatchImages($pdo, (int)$eventImageBatch['id']) : [];
-$eventImage = $eventImages[0] ?? null;
 $galleryBatch = $report ? mediaBatchFind($pdo, 'news_images', 'news_article', (int)$report['id']) : null;
 $galleryImages = $galleryBatch ? mediaBatchImages($pdo, (int)$galleryBatch['id']) : [];
 $facebookGalleryUrl = $report ? trim((string)($report['facebook_gallery_url'] ?? '')) : '';
@@ -37,9 +33,6 @@ $facebookEmbedUrl = $facebookGalleryUrl !== '' ? 'https://www.facebook.com/plugi
 $classesList = class_names_from_pricing_rows($eventPricingRows);
 if (!$classesList && $event) $classesList = class_names_from_classes_offered($event['classes_offered'] ?? '');
 $classesList = calendar_ride_type_descriptions($classesList, $siteSettings);
-$capacityLimit = (int)($event['capacity_limit'] ?? 0);
-$hasLimit = $event && !empty($event['capacity_enabled']) && $capacityLimit > 0;
-$totalEntryCount = (int)($event['entry_count'] ?? 0);
 $dateRange = 'Date TBC';
 $eventDateText = 'TBC';
 $endDateText = '';
@@ -67,10 +60,6 @@ if ($event && !empty($event['end_date']) && $event['end_date'] !== $event['event
         .card-soft{border-radius:18px;border:1px solid rgba(0,0,0,.04);box-shadow:0 18px 48px rgba(0,0,0,.08);background:#fff}
         .page-editor-tool{display:inline-flex;align-items:center;justify-content:center;width:2rem;height:2rem;border:1px solid rgba(20,97,24,.35);border-radius:999px;background:rgba(255,255,255,.94);color:var(--green);box-shadow:0 3px 10px rgba(0,0,0,.16);text-decoration:none}
         .page-editor-tool:hover,.page-editor-tool:focus-visible{background:var(--green);border-color:var(--green);color:#fff}
-        .report-event-image{display:block;width:100%;margin:0 0 1rem}
-        .report-event-image img{display:block;width:100%;max-width:100%;height:auto;max-height:600px;object-fit:contain;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
-        .report-event-caption{margin:0 0 1rem;color:var(--muted);font-size:.9rem;text-align:center}
-        .event-summary-copy{overflow-wrap:anywhere}.event-summary-copy img{max-width:100%;height:auto}
         .event-overview-bar{border-bottom:1px solid #ccc;padding-bottom:1rem;margin-bottom:1.5rem}
         .event-overview-label{font-size:.76rem;color:#6c757d;text-transform:uppercase;font-weight:700}
         .event-overview-bar strong{display:block;overflow-wrap:anywhere}
@@ -138,23 +127,14 @@ if ($event && !empty($event['end_date']) && $event['end_date'] !== $event['event
                 </div>
             </div>
         <?php endif; ?>
-        <div class="row g-4 align-items-start event-summary-row">
-            <div class="col-12 col-lg-8 event-summary-copy">
-        <div class="mb-3"><?php echo h($reportExcerpt); ?></div>
-        <?php if ($hasLimit): ?><div class="text-muted small mt-2">Entries: <?php echo h($totalEntryCount); ?> / <?php echo h($capacityLimit); ?></div><?php endif; ?>
-            </div>
-            <div class="col-12 col-lg-4 event-summary-image">
-                <?php if ($eventImage && $eventImageBatch): ?>
-                    <a class="report-event-image" href="<?php echo h(mediaBatchImageUrl($eventImageBatch, $eventImage, 'lg')); ?>" target="_blank" rel="noopener" aria-label="Enlarge event image"><img src="<?php echo h(mediaBatchImageUrl($eventImageBatch, $eventImage, 'lg')); ?>" alt="<?php echo h((string)($eventImage['alt_text'] ?: $eventImage['title'] ?: $event['title'])); ?>"></a>
-                    <?php if (!empty($eventImage['caption'])): ?><div class="report-event-caption"><?php echo h((string)$eventImage['caption']); ?></div><?php endif; ?>
-                <?php else: ?>
-                    <?php echo mediaPlaceholderHtml($basePath); ?>
-                <?php endif; ?>
-            </div>
-        </div>
+        <?php if ($hasReportText): ?>
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-3"><h2 class="h3 mb-0">Ride Report</h2><?php if ($canViewAdmin && empty($_SESSION['act_as_original_user'])): ?><a class="page-editor-tool" href="<?php echo h($basePath); ?>/admin/news_edit.php?id=<?php echo (int)$report['id']; ?>" target="_blank" rel="noopener" title="Edit this ride report" aria-label="Edit this ride report"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></a><?php endif; ?></div>
+        <div class="page-body"><?php echo render_wysiwyg($reportHtml); ?></div>
+        <?php endif; ?>
     </section>
-    <section class="card-soft p-4 mb-4"><div class="d-flex justify-content-between align-items-center gap-2 mb-3"><h2 class="h3 mb-0">Ride Report</h2><?php if ($canViewAdmin && empty($_SESSION['act_as_original_user'])): ?><a class="page-editor-tool" href="<?php echo h($basePath); ?>/admin/news_edit.php?id=<?php echo (int)$report['id']; ?>" target="_blank" rel="noopener" title="Edit this ride report" aria-label="Edit this ride report"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></a><?php endif; ?></div><div class="page-body"><?php echo $hasReportText ? render_wysiwyg($reportHtml) : '<p>Ride report to follow</p>'; ?></div></section>
-    <section class="card-soft p-4"><h2 class="h3 mb-3">Ride Results</h2><div class="page-body"><?php echo $hasResultsText ? render_wysiwyg($resultsHtml) : '<p>Ride results to follow</p>'; ?></div></section>
+    <?php if ($hasResultsText): ?>
+    <section class="card-soft p-4 mb-4"><h2 class="h3 mb-3">Ride Results</h2><div class="page-body"><?php echo render_wysiwyg($resultsHtml); ?></div></section>
+    <?php endif; ?>
     <?php if ($galleryImages && $galleryBatch): ?>
     <section class="report-gallery-shell mt-4" aria-labelledby="ride-gallery-heading">
         <div class="d-flex justify-content-between align-items-end flex-wrap gap-3 mb-3"><div><h2 class="h3 mb-1" id="ride-gallery-heading">Gallery Snapshot</h2><div class="gallery-intro small">Scenes from <?php echo h((string)$event['title']); ?>. Select any photograph to expand it.</div></div><button type="button" class="btn btn-sm btn-outline-light" data-open-full-gallery>View Full Gallery</button></div>

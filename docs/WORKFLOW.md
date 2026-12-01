@@ -916,3 +916,34 @@ Shared PHP table-state tests pass. Browser checks passed navigation contexts,
 filter/sort/pagination retention, editor opt-out and mobile checks; the wider
 suite subsequently timed out on an unrelated Payment Requests action selector.
 No database changes, Stripe operations or staging deployment were performed.
+
+## 44. Ride report and news presentation — 1 December 2026
+
+The Reports & Results list shows ride date, name, venue/postcode and classes,
+without report excerpts or pending-report wording. Its report/results button
+requires published report text, results, gallery images or a Facebook gallery URL.
+The dedicated ride-report page retains its summary and class pills, removes the
+introductory excerpt/event image, and renders the report inside the top white
+panel. Empty report/results sections are omitted; gallery and Facebook sections
+remain conditional on their content. Empty editor markup is ignored and
+image-only report content is retained.
+
+News overview cards use the linked event date for ride reports and the
+publication date (creation date fallback) for ordinary news. The combined list
+sorts newest first by that same date, with descending IDs breaking ties. A
+missing ride date shows Date TBC rather than substituting the publication date.
+Existing administrative news sorting and publication visibility checks remain.
+
+The three-column news article view shows ride date and venue above ride-report
+text, with a dividing rule. Ride-report previews use up to 1,000 decoded visible
+text characters, stopping at a word boundary and adding an ellipsis when
+shortened; a right-aligned Read Full Report button opens the dedicated report.
+Ordinary news bodies retain their full rich-text rendering.
+
+Verification: all five changed PHP files pass syntax checks and Git whitespace
+checks. Isolated fixtures cover all 16 report/results/gallery/Facebook content
+combinations, report placement, mixed-date SQL ordering, future-publication
+exclusion, unchanged existing query callers, card date placement, article summary,
+and preview Unicode/HTML/entity/boundary handling. No database content changed.
+News article gallery images remain static; Magic Toolbox integration is deferred
+pending the user's package/licence check. This wrap-up does not deploy to staging.

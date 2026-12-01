@@ -183,6 +183,28 @@ function rich_html_plain_text(string $value): string
     return trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 }
 
+/** Ignore empty editor paragraphs while retaining image-only content. */
+function rich_html_has_content(string $value): bool
+{
+    $html = sanitize_rich_html($value);
+    $text = preg_replace('/[\s\x{00a0}\x{200b}\x{feff}]+/u', '', rich_html_plain_text($html)) ?? '';
+    return $text !== '' || preg_match('/<img\b[^>]*\bsrc="[^"]+"/i', $html) === 1;
+}
+
+/** Whole-body preview, counting decoded text rather than HTML markup. */
+function rich_html_text_excerpt(string $value, int $limit = 1000): string
+{
+    if ($limit <= 0) return '';
+    $text = trim(preg_replace('/[\s\x{00a0}]+/u', ' ', rich_html_plain_text($value)) ?? '');
+    if (mb_strlen($text, 'UTF-8') <= $limit) return $text;
+    $cut = mb_substr($text, 0, $limit, 'UTF-8');
+    if (mb_substr($text, $limit, 1, 'UTF-8') !== ' ') {
+        $lastSpace = mb_strrpos($cut, ' ', 0, 'UTF-8');
+        if ($lastSpace !== false) $cut = mb_substr($cut, 0, $lastSpace, 'UTF-8');
+    }
+    return rtrim($cut) . '…';
+}
+
 /** First non-empty paragraph, measured as visible UTF-8 text including spaces. */
 function rich_html_first_paragraph_excerpt(string $value, int $limit = 400): string
 {

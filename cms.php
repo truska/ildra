@@ -2263,17 +2263,33 @@ function ensureNewsTables(?PDO $pdo): void
     ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
 }
 
-function fetchNewsArticles(?PDO $pdo, bool $publishedOnly = false): array
+function fetchNewsArticles(?PDO $pdo, bool $publishedOnly = false, bool $useRideDates = false): array
 {
     if (!$pdo) return [];
     ensureNewsTables($pdo);
-    $sql = 'SELECT n.*,NULLIF(TRIM(CONCAT_WS(\' \',u.first_name,u.last_name)),\'\') AS creator_name,u.email AS creator_email FROM news_articles n LEFT JOIN users u ON u.id=n.created_by_user_id';
+    // Use the same date for the overview card and its chronological position.
+    $listingDateSelect = $useRideDates
+        ? "CASE WHEN n.article_type='ride_report' THEN e.event_date ELSE COALESCE(n.published_at,n.created_at) END AS listing_date,"
+        : '';
+    $sql = 'SELECT n.*,' . $listingDateSelect . 'NULLIF(TRIM(CONCAT_WS(\' \',u.first_name,u.last_name)),\'\') AS creator_name,u.email AS creator_email FROM news_articles n LEFT JOIN users u ON u.id=n.created_by_user_id';
+    if ($useRideDates) $sql .= ' LEFT JOIN events e ON e.id=n.event_id';
     if ($publishedOnly) {
         ensureEventArchiveColumn($pdo);
         $sql .= " WHERE is_published=1 AND (published_at IS NULL OR published_at<=NOW()) AND NOT EXISTS (SELECT 1 FROM events ae WHERE ae.id=n.event_id AND ae.archive_state<>'active')";
     }
-    $sql .= ' ORDER BY COALESCE(n.published_at,n.created_at) DESC,n.id DESC';
+    $sql .= $useRideDates
+        ? ' ORDER BY listing_date DESC,n.id DESC'
+        : ' ORDER BY COALESCE(n.published_at,n.created_at) DESC,n.id DESC';
     return $pdo->query($sql)->fetchAll() ?: [];
+}
+
+function ride_report_has_content(?PDO $pdo, array $report): bool
+{
+    if (rich_html_has_content((string)($report['body_html'] ?? ''))
+        || rich_html_has_content((string)($report['results_html'] ?? ''))
+        || trim((string)($report['facebook_gallery_url'] ?? '')) !== '') return true;
+    $batch = mediaBatchFind($pdo, 'news_images', 'news_article', (int)$report['id']);
+    return $batch && mediaBatchImages($pdo, (int)$batch['id']);
 }
 
 function fetchNewsArticle(?PDO $pdo, int $id): ?array
