@@ -46,6 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $pages = fetchPages($pdo);
+$menuBannerPages = $pages;
 $siteSettings = getSiteSettings($pdo);
 $filterForm = 'page-filter-form';
 $tableColumns = [
@@ -72,14 +73,16 @@ admin_layout_start('Pages', 'pages');
 
 <div class="card-soft p-3 mb-4">
     <div class="fw-semibold">Menu overview pages</div>
-    <div class="small text-muted mb-3">Show an Overview link at the top of each dropdown. Its first page displays a visual card menu for that section.</div>
+    <div class="small text-muted mb-3">Show an Overview link at the top of each dropdown. Its first page displays a visual card menu for that section. Pages use their own banner first, then the section's first published page banner, then the global default inside banner.</div>
     <?php if ($isAdmin): ?>
         <form method="post" class="d-flex flex-wrap gap-4 align-items-end">
             <input type="hidden" name="action" value="save_menu_overviews">
             <?php foreach (NAV_GROUPS as $groupKey => $groupLabel): ?>
                 <?php if (in_array($groupKey, ['home', 'not-on-menu'], true)) continue; ?>
                 <?php $settingKey = 'menu_overview_' . $groupKey; $enabled = !array_key_exists($settingKey, $siteSettings) || !empty($siteSettings[$settingKey]); ?>
-                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="menu_overview[<?php echo h($groupKey); ?>]" value="1" <?php echo $enabled ? 'checked' : ''; ?>> <span class="form-check-label"><?php echo h($groupLabel); ?></span></label>
+                <div><label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="menu_overview[<?php echo h($groupKey); ?>]" value="1" <?php echo $enabled ? 'checked' : ''; ?>> <span class="form-check-label"><?php echo h($groupLabel); ?></span></label>
+                <?php $sectionBannerPage = menu_section_banner_page($menuBannerPages, $groupKey); ?>
+                <?php if ($sectionBannerPage): ?><a class="btn btn-sm btn-outline-secondary mt-2" href="banner_images.php?page_id=<?php echo (int)$sectionBannerPage['id']; ?>">Manage Section Banner</a><?php endif; ?></div>
             <?php endforeach; ?>
             <button class="btn btn-sm btn-success">Save Menu Settings</button>
         </form>

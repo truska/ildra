@@ -6582,6 +6582,16 @@ function page_dynamic_sections(?PDO $pdo, array $page, string $basePath = ''): a
     return $sections;
 }
 
+/** The first published page is also the section's overview/banner source. */
+function menu_section_banner_page(array $pages, string $group): ?array
+{
+    if ($group === '' || in_array($group, ['home', 'not-on-menu'], true)) return null;
+    foreach ($pages as $page) {
+        if (($page['nav_group'] ?? '') === $group && !empty($page['is_published'])) return $page;
+    }
+    return null;
+}
+
 function buildNavTree(array $pages): array
 {
     $nav = [];

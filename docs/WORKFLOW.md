@@ -1172,3 +1172,22 @@ wording remains intact. Final PHP/whitespace, ownership/mixed-purchase, login
 rendering and desktop/mobile Manage/confirmation checks pass. Browser submission
 tests intercept POSTs; no real cancellations, refunds or emails were made.
 No staging deployment or data migration is included.
+
+## 57. Menu-section banner inheritance — 1 December 2026
+
+Inside CMS pages select the first active banner from their own page, then from
+the first published page in their menu section, then the global default inside
+banner. Empty/archived-only batches fall through. The first published page follows
+the existing Pages/menu display order and doubles as the section overview source;
+changing that order changes the section banner source. Home and Not on Menu do
+not inherit section banners. Home carousel behaviour and the legacy shared-banner
+fallback remain unchanged. Non-CMS pages without a section keep their defaults.
+
+Admin → Pages → Menu overview pages now offers Manage Section Banner beside
+each populated section, linking to that source page's existing Banner Images
+editor. Page-specific Banner Images remains available in Edit Page. No new upload
+folder, schema or stored image changes are needed.
+
+Validation: changed PHP syntax and whitespace checks plus isolated source-selection
+fixtures cover own/section/global precedence, empty batches, draft and unrelated
+sections, unchanged home selection and legacy fallback.

@@ -16,6 +16,13 @@ $headerIsHome = isset($headerIsHome) ? (bool)$headerIsHome : false;
 $headerPage = isset($headerPage) && is_array($headerPage) ? $headerPage : null;
 $headerBatch = $headerPage ? mediaBatchFind($pdo ?? null, 'page_banner', 'page', (int)($headerPage['id'] ?? 0)) : null;
 $headerBatchImages = $headerBatch ? mediaBatchImages($pdo ?? null, (int)$headerBatch['id']) : [];
+if (!$headerBatchImages && !$headerIsHome && $headerPage) {
+    $sectionBannerPage = menu_section_banner_page($pages ?? [], (string)($headerPage['nav_group'] ?? ''));
+    if ($sectionBannerPage && (int)$sectionBannerPage['id'] !== (int)($headerPage['id'] ?? 0)) {
+        $headerBatch = mediaBatchFind($pdo ?? null, 'page_banner', 'page', (int)$sectionBannerPage['id']);
+        $headerBatchImages = $headerBatch ? mediaBatchImages($pdo ?? null, (int)$headerBatch['id']) : [];
+    }
+}
 if (!$headerBatchImages) {
     $fallbackPurpose = $headerIsHome ? 'default_home_banner' : 'default_inside_banner';
     $headerBatch = mediaBatchFind($pdo ?? null, $fallbackPurpose, 'site', 0);
