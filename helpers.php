@@ -191,18 +191,66 @@ function rich_html_has_content(string $value): bool
     return $text !== '' || preg_match('/<img\b[^>]*\bsrc="[^"]+"/i', $html) === 1;
 }
 
-/** Whole-body preview, counting decoded text rather than HTML markup. */
-function rich_html_text_excerpt(string $value, int $limit = 1000): string
+/** Preserve sanitised markup while limiting decoded text and closing every tag. */
+function rich_html_excerpt(string $value, int $limit = 1000): string
 {
     if ($limit <= 0) return '';
-    $text = trim(preg_replace('/[\s\x{00a0}]+/u', ' ', rich_html_plain_text($value)) ?? '');
-    if (mb_strlen($text, 'UTF-8') <= $limit) return $text;
-    $cut = mb_substr($text, 0, $limit, 'UTF-8');
-    if (mb_substr($text, $limit, 1, 'UTF-8') !== ' ') {
-        $lastSpace = mb_strrpos($cut, ' ', 0, 'UTF-8');
-        if ($lastSpace !== false) $cut = mb_substr($cut, 0, $lastSpace, 'UTF-8');
+    $html = sanitize_rich_html($value);
+    if (!class_exists(DOMDocument::class)) {
+        $text = rich_html_plain_text($value);
+        return h(mb_substr($text, 0, $limit, 'UTF-8'))
+            . (mb_strlen($text, 'UTF-8') > $limit ? '…' : '');
     }
-    return rtrim($cut) . '…';
+    $document = new DOMDocument('1.0', 'UTF-8');
+    $previous = libxml_use_internal_errors(true);
+    $document->loadHTML('<?xml encoding="UTF-8"><div id="excerpt-root">' . $html . '</div>', LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NONET);
+    libxml_clear_errors();
+    libxml_use_internal_errors($previous);
+    $root = $document->getElementById('excerpt-root');
+    if (!$root) return '';
+    // Formatting whitespace counts as one visible space; entities count as their decoded character.
+    $normalise = static fn(string $text): string => preg_replace('/[\s\x{00a0}]+/u', ' ', $text) ?? '';
+    $nodes = iterator_to_array((new DOMXPath($document))->query('.//text()', $root));
+    $total = 0;
+    foreach ($nodes as $node) $total += mb_strlen($normalise($node->nodeValue), 'UTF-8');
+    if ($total > $limit) {
+        $remaining = $limit;
+        $finished = false;
+        $truncate = static function (DOMNode $parent) use (&$truncate, &$remaining, &$finished, $normalise): void {
+            foreach (iterator_to_array($parent->childNodes) as $node) {
+                if ($finished) {
+                    $parent->removeChild($node);
+                    continue;
+                }
+                if ($node instanceof DOMText) {
+                    $text = $normalise($node->nodeValue);
+                    $length = mb_strlen($text, 'UTF-8');
+                    if ($length > $remaining) {
+                        $cut = mb_substr($text, 0, $remaining, 'UTF-8');
+                        if (mb_substr($text, $remaining, 1, 'UTF-8') !== ' ') {
+                            $space = mb_strrpos($cut, ' ', 0, 'UTF-8');
+                            if ($space !== false) $cut = mb_substr($cut, 0, $space, 'UTF-8');
+                        }
+                        $node->nodeValue = rtrim($cut) . '…';
+                        $finished = true;
+                    } else {
+                        $node->nodeValue = $text;
+                        $remaining -= $length;
+                        if ($remaining === 0) {
+                            $node->nodeValue = rtrim($text) . '…';
+                            $finished = true;
+                        }
+                    }
+                } elseif ($node->hasChildNodes()) {
+                    $truncate($node);
+                }
+            }
+        };
+        $truncate($root);
+    }
+    $result = '';
+    foreach ($root->childNodes as $node) $result .= $document->saveHTML($node);
+    return $result;
 }
 
 /** First non-empty paragraph, measured as visible UTF-8 text including spaces. */

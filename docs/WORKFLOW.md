@@ -947,3 +947,28 @@ exclusion, unchanged existing query callers, card date placement, article summar
 and preview Unicode/HTML/entity/boundary handling. No database content changed.
 News article gallery images remain static; Magic Toolbox integration is deferred
 pending the user's package/licence check. This wrap-up does not deploy to staging.
+
+## 45. News article gallery viewer — 1 December 2026
+
+Both ordinary news and ride-report news articles use clickable main images and
+thumbnails, including additional content-section galleries. Each image opens a
+viewport-filling native dialog with the original image and its matching caption
+(caption/title/article-title fallback). Captions are no longer displayed below
+the thumbnail grid. Previous/next controls, arrow keys and swipe navigate within
+the selected gallery; single-image galleries hide navigation. Escape, Close and
+background clicks dismiss the viewer and restore focus and page scrolling.
+No Magic Toolbox dependency is used. Empty galleries retain existing behaviour.
+
+Validation: PHP syntax and Git whitespace checks; isolated desktop/mobile browser
+fixtures cover main/thumbnail opening, matching escaped captions, keyboard and
+button navigation, close/Escape, focus/scroll restoration and independent single
+and multi-image galleries. No database records or gallery files were changed.
+
+Ride-report preview formatting correction: the 1,000-character preview now
+preserves sanitised HTML, including paragraphs, emphasis and links. Only decoded
+text counts towards the limit; tags and URL attributes do not. DOM-based
+truncation removes trailing content and serialises balanced closing tags,
+including when the cutoff occurs inside a nested link. Short reports retain
+their sanitised markup unchanged. Isolated checks passed paragraph/format
+preservation, nested link closure, intact href attributes, entities, Unicode
+length boundaries and sanitisation, plus PHP syntax and whitespace checks.
