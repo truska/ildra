@@ -997,3 +997,79 @@ shared database records are unchanged.
 Validation: PHP syntax and Git whitespace checks passed. Isolated mixed-record
 rendering checks verify type separation, Add News visibility, headline filtering,
 active-view form state and report editor context without database writes.
+
+## 47. Recent purchase Summary and View actions — 1 December 2026
+
+Account Recent Purchases now offers Summary (the existing detail popup) and View.
+View links to the matching purchase in /bookings with its items already expanded
+and Hide items displayed. The requested booking is resolved only within the
+signed-in account's filtered purchases; pagination selects its containing page.
+The fragment scrolls to its items without toggling an already-open panel closed.
+Both actions remain visible on mobile. Existing cancellation eligibility,
+confirmation and POST handling are unchanged; viewing does not cancel an entry.
+
+Validation: changed PHP syntax and Git whitespace checks passed. Isolated
+rendering checks cover both account actions, later-page booking resolution,
+unknown booking IDs and initial expanded/collapsed controls. No real bookings,
+cancellations, payments or emails were created.
+
+Recent purchase View now anchors to the start of the purchase card, keeping its
+title visible above the expanded items. A separate purchase anchor leaves existing
+item-level return links working; scroll spacing allows for the page header.
+PHP, link/pagination/expanded-state fixtures and whitespace checks pass.
+
+Customer entry cancellation no longer displays or accepts a reason field; the
+existing cancellation helper receives an empty reason. Credit/refund selection,
+confirmation and eligibility remain unchanged. The explanatory text above the
+choices and the change-entry guidance below them are hard-coded in bookings.php;
+only the refund fee amount is drawn from Settings. PHP syntax, purchase-link
+fixtures and whitespace checks pass; no real cancellation was performed.
+
+## 48. Rider Notes map and venue image captions — 1 December 2026
+
+Rider Notes continues to show only the first non-archived map/image in gallery
+order. Its saved caption now appears beneath that image. A single venue image
+also shows its caption underneath; multiple venue images show captions only in
+the enlarged viewer. Main images and venue thumbnails open their matching
+original image and caption, with blank captions hidden. Venue viewer navigation
+supports Previous/Next, arrow keys and swipe, without mixing venue images with
+the Rider Notes map. Close/Escape restores focus and scrolling. Image printing
+remains available, with navigation controls hidden from print output.
+
+Validation: actual template fragments were rendered with zero, one and three
+venue images. Caption-placement checks and isolated desktop/mobile browser
+checks passed image loading, every thumbnail, matching/blank captions, navigation,
+Close/Escape and focus/scroll restoration. PHP syntax and whitespace checks pass.
+No stored images, captions or customer records changed.
+
+Rider Notes image printing now prints only the selected enlarged image, excluding
+captions and all controls/page content. The image uses contain sizing within one
+printed page. A temporary @page rule suggests landscape for wider originals and
+portrait otherwise, retaining the printer's paper selection with 10mm margins.
+After printing/cancelling, the temporary rule and print-only body class are
+removed. Browser/printer settings can still affect the final physical output.
+Isolated browser checks verified hidden captions/controls and restored preview;
+generated portrait and landscape PDFs each contain exactly one page with the
+expected orientation. PHP syntax and whitespace checks passed.
+
+The Rider Notes enlarged-image viewer now fills the viewport with a dark backdrop,
+matching news/report galleries. Left/right arrow buttons replace Previous/Next
+text; on mobile these sit below the image. Captions remain beneath the image,
+with Print Image and Close at the top right. Single-image views hide arrows.
+Print Image remains specific to Rider Notes. Desktop/mobile browser checks verify
+full viewport bounds, thumbnails, captions, navigation and closing. Image-only
+portrait/landscape PDFs remain one page each; preview restoration checks pass.
+
+## 49. Account, cancellation and Rider Notes wrap-up — 1 December 2026
+
+This batch also makes ordinary news article dates bold with ordinal day suffixes
+(e.g. 1st December 2026), removes the repeated event name from the cancellation
+popup body, and clarifies Rider Notes upload wording as Maps and Images / Upload
+Maps and/or Images. Editor guidance says the first non-archived item should
+normally be the map. These labels do not change image storage or file types.
+
+Final checks passed syntax for all five changed PHP files, purchase-link and
+pagination/expanded-state fixtures, desktop/mobile Rider Notes image viewer
+checks, single-page portrait/landscape PDF checks, and Git whitespace checks.
+No database changes, cancellations, refunds, email sends or staging deployment
+were performed as part of this wrap-up.

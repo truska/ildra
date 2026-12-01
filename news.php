@@ -52,7 +52,7 @@ function news_gallery(?PDO $pdo, string $kind, string $ownerType, int $ownerId, 
         </div>
     </div>
 <?php else: ?>
-    <div class="small text-muted mb-3"><?php echo h(format_display_date($article['published_at']??$article['created_at'],'Date TBC')); ?></div>
+    <div class="fw-bold mb-3"><?php echo h(format_display_date($article['published_at']??$article['created_at'],'Date TBC', 'jS F Y')); ?></div>
 <?php endif; ?>
 <div class="page-body">
 <?php if ($isRideReport): ?>

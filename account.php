@@ -781,8 +781,7 @@ $accountIntroAutoOpen = false;
             .membership-purchased-column { display: none; }
             .membership-actions-column { display: none; }
             .account-horse-logbooks-table .horse-logbook-purchased-column { display: none; }
-            .booking-reference-column,
-            .booking-actions-column { display: none; }
+            .booking-reference-column { display: none; }
             .booking-item-column { min-width: 8rem; white-space: normal !important; }
             .account-people-table .person-type-icon,
             .people-postcode-column,
@@ -2135,7 +2134,7 @@ $accountIntroAutoOpen = false;
 	                                                    </td>
 	                                                    <td><?php echo isset($booking['total']) ? '£' . number_format((float)$booking['total'], 2) : '—'; ?></td>
 	                                                    <td class="text-muted small"><span class="d-none d-sm-inline"><?php echo h(format_display_date($booking['created_at'] ?? null, '—')); ?></span><span class="d-sm-none"><?php echo h($placedPhone); ?></span></td>
-	                                                    <td class="booking-actions-column text-end"><button class="btn btn-sm btn-outline-secondary" type="button" data-account-detail-open>View</button></td>
+	                                                    <td class="booking-actions-column text-end"><div class="d-flex flex-wrap justify-content-end gap-1"><button class="btn btn-sm btn-outline-secondary" type="button" data-account-detail-open>Summary</button><a class="btn btn-sm btn-outline-success" href="<?php echo h($basePath . '/bookings?booking=' . rawurlencode((string)($booking['id'] ?? $bookingRef)) . '#booking-purchase-' . rawurlencode((string)($booking['id'] ?? $bookingRef))); ?>">View</a></div></td>
 	                                                </tr>
 	                                            <?php endforeach; ?>
 	                                        </tbody>

@@ -28,7 +28,7 @@ if(empty($_SESSION['booking_cancel_csrf']))$_SESSION['booking_cancel_csrf']=bin2
 $bookingCancelCsrf=(string)$_SESSION['booking_cancel_csrf'];
 
 if(($_SERVER['REQUEST_METHOD']??'')==='POST' && in_array((string)($_POST['action']??''),['cancel_entry_credit','cancel_entry_refund'],true)){
-    $action=(string)$_POST['action'];$itemId=(int)($_POST['item_id']??0);$reason=trim((string)($_POST['reason']??''));$cancelAlerts=[];
+    $action=(string)$_POST['action'];$itemId=(int)($_POST['item_id']??0);$reason='';$cancelAlerts=[];
     if(!hash_equals($bookingCancelCsrf,(string)($_POST['csrf']??'')))$cancelAlerts[]=['type'=>'danger','message'=>'Your cancellation form has expired. Please try again.'];
     ensure_bookings_tables($pdo,$cancelAlerts);ensure_finance_tables($pdo,$cancelAlerts);
     $stmt=$pdo->prepare("SELECT bi.*,b.booking_ref,b.user_id,b.contact_name,b.contact_email,e.title AS live_title,e.event_date,e.entry_close_at FROM booking_items bi JOIN bookings b ON b.new_id=bi.booking_id JOIN events e ON e.id=bi.event_id WHERE bi.id=:id LIMIT 1");$stmt->execute([':id'=>$itemId]);$entry=$stmt->fetch();
@@ -256,6 +256,19 @@ if ($pdo) {
                         $totalOrders = count($orders);
                         $totalPages = (int)max(1, ceil($totalOrders / $pageSize));
                         if ($page > $totalPages) { $page = $totalPages; }
+                        $requestedBooking = trim((string)($_GET['booking'] ?? ''));
+                        $expandedBooking = '';
+                        // Resolve only against this account's already-filtered purchases.
+                        if ($requestedBooking !== '') {
+                            foreach ($orders as $index => $candidate) {
+                                $candidateId = (string)($candidate['id'] ?? $candidate['booking_ref'] ?? '');
+                                if ($candidateId !== '' && $candidateId === $requestedBooking) {
+                                    $page = intdiv($index, $pageSize) + 1;
+                                    $expandedBooking = $candidateId;
+                                    break;
+                                }
+                            }
+                        }
                         $offset = ($page - 1) * $pageSize;
                         $ordersPage = array_slice($orders, $offset, $pageSize);
                     ?>
@@ -264,6 +277,7 @@ if ($pdo) {
                         $items = $order['items'] ?? [];
                         $total = isset($order['total']) ? '£' . number_format((float)$order['total'], 2) : '—';
                         $detailsId = 'booking-items-' . h($order['id'] ?? $order['booking_ref'] ?? uniqid('bk'));
+                        $itemsExpanded = $expandedBooking !== '' && $expandedBooking === (string)($order['id'] ?? $order['booking_ref'] ?? '');
                         $nowTs = time();
                         $eventNames = [];
                         $cancelledItemCount = 0;
@@ -293,7 +307,7 @@ if ($pdo) {
                             $bookingTransactions = [['type' => 'checkout', 'amount' => -(float)($order['total'] ?? 0)]];
                         }
                         ?>
-                        <div class="booking-card p-4 mb-3">
+                        <div class="booking-card p-4 mb-3" id="<?php echo str_replace('booking-items-', 'booking-purchase-', $detailsId); ?>" style="scroll-margin-top: 6rem">
                             <div class="d-flex flex-wrap justify-content-between gap-3">
                                 <div class="booking-summary-header">
                                     <div>
@@ -345,15 +359,15 @@ if ($pdo) {
                                             <span class="transaction-pill <?php echo h($transactionClass); ?>"><?php echo h($transactionLabel); ?></span>
                                         <?php endforeach; ?>
                                     </div>
-                                    <button class="btn btn-success btn-sm collapsed" type="button" data-bs-toggle="collapse" data-item-toggle data-bs-target="#<?php echo $detailsId; ?>" aria-expanded="false" aria-controls="<?php echo $detailsId; ?>">
-                                        View items
+                                    <button class="btn btn-success btn-sm<?php echo $itemsExpanded ? '' : ' collapsed'; ?>" type="button" data-bs-toggle="collapse" data-item-toggle data-bs-target="#<?php echo $detailsId; ?>" aria-expanded="<?php echo $itemsExpanded ? 'true' : 'false'; ?>" aria-controls="<?php echo $detailsId; ?>">
+                                        <?php echo $itemsExpanded ? 'Hide items' : 'View items'; ?>
                                     </button>
                                     <?php if ($cancelledItemCount > 0): ?>
                                         <div class="mt-2"><span class="btn btn-sm booking-cancelled-pill disabled" aria-disabled="true"><?php echo h($bookingCancellationLabel); ?></span></div>
                                     <?php endif; ?>
                                 </div>
                             </div>
-                            <div class="mt-3 collapse" id="<?php echo $detailsId; ?>">
+                            <div class="mt-3 collapse<?php echo $itemsExpanded ? ' show' : ''; ?>" id="<?php echo $detailsId; ?>">
                                 <div class="fw-bold mb-2">Items purchased</div>
                                 <div class="list-group list-group-flush">
                                     <?php foreach ($items as $idx => $item): ?>
@@ -387,7 +401,6 @@ if ($pdo) {
                                         $cancelBlocked = false;
                                         $closeLabel = '';
                                         $itemPrice=price_to_number($item['price']??0);$refundFee=price_to_number($siteSettings['event_stripe_refund_fee']??'5.00');$refundPreview=max(0,$itemPrice-$refundFee);
-                                        $cancelEventTitle = trim((string)($eventCloseMap[$eventId]['title'] ?? ($item['event_title'] ?? 'this event')));
                                         if ($isCancelableItem) {
                                             $entryCloseAt = trim((string)($eventCloseMap[$eventId]['entry_close_at'] ?? ''));
                                             if ($entryCloseAt !== '') {
@@ -442,17 +455,10 @@ if ($pdo) {
                                                         <div class="modal-body pt-3">
                                                             <?php if (!$cancelBlocked): ?>
                                                                 <p class="mb-2">This entry is still within the cancellation window.</p>
-                                                                <?php if ($cancelEventTitle !== ''): ?>
-                                                                    <div class="text-muted small mb-3">Event: <?php echo h($cancelEventTitle); ?></div>
-                                                                <?php endif; ?>
                                                                 <?php if ($closeLabel !== ''): ?>
                                                                     <div class="text-muted small mb-3">Entries close at: <?php echo h($closeLabel); ?></div>
                                                                 <?php endif; ?>
                                                                 <p class="small text-muted mb-3">Credit returns the full entry amount to your ILDRA account for future purchases. A refund is sent to the original Stripe payment, less the <?php echo format_price($refundFee); ?> refund fee.</p>
-                                                                <div class="mb-3">
-                                                                    <label class="form-label fw-semibold" for="<?php echo h($itemCancelModalId); ?>-reason">Reason (Optional)</label>
-                                                                    <textarea class="form-control" id="<?php echo h($itemCancelModalId); ?>-reason" form="<?php echo h($itemCancelModalId); ?>-form" name="reason" rows="3" placeholder="Add a short note about why you are cancelling"></textarea>
-                                                                </div>
                                                                 <form method="post" id="<?php echo h($itemCancelModalId); ?>-form"><input type="hidden" name="item_id" value="<?php echo (int)$item['id']; ?>"><input type="hidden" name="csrf" value="<?php echo h($bookingCancelCsrf); ?>"><div class="d-grid gap-2" id="<?php echo h($itemCancelModalId); ?>-choices">
                                                                     <button type="button" class="btn btn-success cancel-choice" data-credit-choice="<?php echo h($itemCancelModalId); ?>">
                                                                         <strong>Get Credit</strong>
@@ -530,20 +536,28 @@ if ($pdo) {
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
     <script>
-        const bookingReturnTarget = window.location.hash;
-        if (bookingReturnTarget.startsWith('#booking-items-')) {
-            const bookingItems = document.querySelector(bookingReturnTarget);
-            if (bookingItems && window.bootstrap) {
-                bookingItems.addEventListener('shown.bs.collapse', () => bookingItems.scrollIntoView({ block: 'start' }), { once: true });
-                bootstrap.Collapse.getOrCreateInstance(bookingItems, { toggle: true });
-            }
-        }
         document.querySelectorAll('[data-item-toggle]').forEach((button) => {
             const target = document.querySelector(button.dataset.bsTarget);
             if (!target) return;
             target.addEventListener('show.bs.collapse', () => { button.textContent = 'Hide items'; });
             target.addEventListener('hide.bs.collapse', () => { button.textContent = 'View items'; });
         });
+        const bookingReturnTarget = window.location.hash;
+        if (bookingReturnTarget.startsWith('#booking-purchase-')) {
+            const purchase = document.getElementById(decodeURIComponent(bookingReturnTarget.slice(1)));
+            if (purchase) purchase.scrollIntoView({ block: 'start' });
+        }
+        if (bookingReturnTarget.startsWith('#booking-items-')) {
+            const bookingItems = document.getElementById(decodeURIComponent(bookingReturnTarget.slice(1)));
+            if (bookingItems && window.bootstrap) {
+                if (bookingItems.classList.contains('show')) {
+                    bookingItems.scrollIntoView({ block: 'start' });
+                } else {
+                    bookingItems.addEventListener('shown.bs.collapse', () => bookingItems.scrollIntoView({ block: 'start' }), { once: true });
+                    bootstrap.Collapse.getOrCreateInstance(bookingItems, { toggle: true });
+                }
+            }
+        }
         document.querySelectorAll('[data-refund-choice]').forEach((button) => {
             button.addEventListener('click', () => {
                 const id = button.dataset.refundChoice;
