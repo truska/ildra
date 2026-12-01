@@ -291,9 +291,8 @@ if ($pdo) {
                                     $eventName .= ' — ' . $memberName;
                                 }
                             }
-                            if ($eventName !== '' && !in_array($eventName, $eventNames, true)) {
-                                $eventNames[] = $eventName;
-                            }
+                            $eventName = booking_entry_description($item, $eventName);
+                            if ($eventName !== '') $eventNames[] = $eventName;
                             if (!empty($item['is_withdrawn'])) {
                                 $cancelledItemCount++;
                             }

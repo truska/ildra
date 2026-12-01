@@ -1073,3 +1073,56 @@ pagination/expanded-state fixtures, desktop/mobile Rider Notes image viewer
 checks, single-page portrait/landscape PDF checks, and Git whitespace checks.
 No database changes, cancellations, refunds, email sends or staging deployment
 were performed as part of this wrap-up.
+
+## 50. Person form field grouping — 1 December 2026
+
+Another Person at event entry and the account person editor/contact-completion
+forms now group phone and postcode in the left column beside a taller address
+field spanning both rows. Email comes first, followed by first/surname, contact
+fields, paired emergency name/phone, and paired Junior/Senior/DOB. The account
+editor retains its existing qualification selector on a separate full-width row.
+Fields stack on mobile. Field names, required flags, prefilled values, eligibility
+and save/link behaviour remain unchanged.
+
+Validation: PHP syntax and whitespace checks passed. Isolated browser fixtures
+rendered all three actual form templates at desktop/mobile widths, verifying
+field presence, address alignment across phone/postcode, emergency and age pairs,
+and mobile stacking. No person records were created or changed.
+
+## 51. Purchase item identification — 1 December 2026
+
+Account Recent Purchases and the full Purchases description now show one line per
+purchased item, retaining separate entries for the same ride. Event entries use
+Ride | Rider | Horse from saved item metadata (top-level name fallback); missing
+names are omitted. Membership descriptions retain the member name. Logbooks show
+Logbook: Horse using their saved horse name, or Logbook when unavailable. Mobile
+labels wrap. Description changes also flow into the account Summary popup.
+
+Validation: mixed ride/membership/logbook and legacy/missing-name helper checks,
+changed PHP syntax and whitespace checks passed. No purchase data changed.
+
+## 52. Login and sign-up navigation — 1 December 2026
+
+The login/sign-up buttons above the email form are removed. Continue remains
+the login action; a Don't have an account? Sign up link underneath opens
+/account?auth=register. Registration offers Already have an account? Log in.
+These are normal links, so navigation does not depend on JavaScript. The initial
+form selection honours register GET only without a submitted form; registration
+errors retain the registration form and login submissions retain login behaviour.
+Password recovery and later sign-in steps are unchanged.
+
+Validation: PHP syntax and whitespace checks plus isolated template rendering
+for default login, registration GET, registration error redisplay, login POST
+precedence, reciprocal links and absence of the old tabs. No account operations
+or outgoing emails were performed.
+
+## 53. Person forms, purchase descriptions and login wrap-up — 1 December 2026
+
+The user approved this batch for commit and push: grouped person/contact forms,
+per-item ride/rider/horse and logbook/horse purchase descriptions, renaming the
+Recent Purchases View action to Manage, and simplified login/sign-up navigation.
+Manage retains the expanded purchase destination and title anchor. Final checks
+passed all five changed PHP files, desktop/mobile browser layout fixtures for
+all three person forms, mixed purchase and missing-name descriptions, login and
+registration rendering/navigation, and Git whitespace checks. No database writes,
+real sign-ups, emails or staging deployment were performed during verification.

@@ -191,6 +191,24 @@ function rich_html_has_content(string $value): bool
     return $text !== '' || preg_match('/<img\b[^>]*\bsrc="[^"]+"/i', $html) === 1;
 }
 
+/** Identify purchased entries and logbooks using their saved names. */
+function booking_entry_description(array $item, string $title): string
+{
+    $type = strtolower((string)($item['booking_type'] ?? 'ride'));
+    $meta = is_array($item['metadata'] ?? null) ? $item['metadata'] : [];
+    if ($type === 'membership') return $title;
+    if ($type === 'horse_logbook') {
+        $horseName = trim((string)($meta['horse_name'] ?? $item['horse_name'] ?? ''));
+        return 'Logbook' . ($horseName !== '' ? ': ' . $horseName : '');
+    }
+    $parts = [$title];
+    foreach (['rider_name', 'horse_name'] as $field) {
+        $name = trim((string)($meta[$field] ?? $item[$field] ?? ''));
+        if ($name !== '') $parts[] = $name;
+    }
+    return implode(' | ', $parts);
+}
+
 /** Preserve sanitised markup while limiting decoded text and closing every tag. */
 function rich_html_excerpt(string $value, int $limit = 1000): string
 {

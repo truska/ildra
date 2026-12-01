@@ -164,10 +164,6 @@
                 <div class="text-uppercase small text-secondary">Access Portal</div>
                 <h4 class="fw-semibold mb-0" id="auth-form-title"><?php echo $activeTab === 'register' ? 'Create Account' : 'Log In'; ?></h4>
             </div>
-            <div class="d-flex gap-2">
-                <button class="btn btn-toggle <?php echo $activeTab === 'login' ? 'active' : ''; ?>" data-target="login">Login</button>
-                <button class="btn btn-toggle <?php echo $activeTab === 'register' ? 'active' : ''; ?>" data-target="register">Sign Up</button>
-            </div>
         </div>
         <div id="login" class="tab-pane <?php echo $activeTab === 'login' ? '' : 'd-none'; ?>">
             <form method="POST" novalidate>
@@ -179,6 +175,7 @@
                 <div class="d-grid">
                     <button class="btn btn-success btn-lg">Continue</button>
                 </div>
+                <p class="small text-center mt-3 mb-0">Don’t have an account? <a href="<?php echo h($basePath); ?>/account?auth=register">Sign up</a></p>
             </form>
         </div>
         <div id="register" class="tab-pane <?php echo $activeTab === 'register' ? '' : 'd-none'; ?>">
@@ -212,6 +209,7 @@
                     <div class="col-12 d-grid">
                         <button class="btn btn-success btn-lg">Create Account</button>
                     </div>
+                    <div class="col-12"><p class="small text-center mb-0">Already have an account? <a href="<?php echo h($basePath); ?>/account">Log in</a></p></div>
                 </div>
             </form>
         </div>

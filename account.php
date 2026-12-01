@@ -13,7 +13,7 @@ if ($currentUser && $pdo && !isset($_GET['logout']) && !isset($_GET['reset'])
 $basePath = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/');
 $basePath = $basePath === '' ? '' : $basePath;
 $siteBase = $basePath ?: '';
-$activeTab = ($_POST['action'] ?? '') === 'register' ? 'register' : 'login';
+$activeTab = (($_POST['action'] ?? '') === 'register' || (empty($_POST) && ($_GET['auth'] ?? '') === 'register')) ? 'register' : 'login';
 // A fixed destination survives password, authenticator and magic-link sign-in.
 if (($_GET['email_preferences'] ?? '') === 'ride_notice' && !$currentUser) {
     $_SESSION['ride_notice_preferences_pending'] = true;
@@ -772,6 +772,8 @@ $accountIntroAutoOpen = false;
         .membership-status-active { color: #198754; }
         .membership-status-renewed { color: #b26a00; }
         .membership-status-inactive { color: #dc3545; }
+        .account-person-contact{display:grid;gap:1rem 1.5rem;grid-template-columns:minmax(0,1fr)}
+        @media(min-width:768px){.account-person-contact{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"phone address" "postcode address"}.account-contact-phone{grid-area:phone}.account-contact-postcode{grid-area:postcode}.account-contact-address{grid-area:address;display:flex;flex-direction:column}.account-contact-address textarea{flex:1;min-height:0}}
         .account-detail-list { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); margin: 0; }
         .account-detail-list dt,
         .account-detail-list dd { margin: 0; padding: 0.7rem 0; border-bottom: 1px solid rgba(0, 0, 0, 0.08); }
@@ -782,7 +784,7 @@ $accountIntroAutoOpen = false;
             .membership-actions-column { display: none; }
             .account-horse-logbooks-table .horse-logbook-purchased-column { display: none; }
             .booking-reference-column { display: none; }
-            .booking-item-column { min-width: 8rem; white-space: normal !important; }
+            .booking-item-column { min-width: 8rem; white-space: normal !important; overflow-wrap: anywhere; }
             .account-people-table .person-type-icon,
             .people-postcode-column,
             .people-email-column,
@@ -1378,19 +1380,29 @@ $accountIntroAutoOpen = false;
                                         <input type="hidden" name="action" value="save_person">
                                         <input type="hidden" name="person_id" value="<?php echo $editPerson ? (int)$editPerson['id'] : 0; ?>">
                                         <input type="hidden" name="require_contact_details" value="1">
-                                        <div class="col-12 col-md-6">
+                                        <div class="col-12">
+                                            <label class="form-label fw-bold">Email (optional)</label>
+                                            <input type="email" class="form-control" name="email" value="<?php echo h($editPerson['email'] ?? ''); ?>">
+                                        </div>
+<div class="col-12 col-md-6">
                                             <label class="form-label fw-bold">First name <span class="text-danger">*</span></label>
                                             <input class="form-control" name="first_name" required value="<?php echo h($editPerson['first_name'] ?? ''); ?>">
                                         </div>
-                                        <div class="col-12 col-md-6">
+<div class="col-12 col-md-6">
                                             <label class="form-label fw-bold">Last name <span class="text-danger">*</span></label>
                                             <input class="form-control" name="last_name" required value="<?php echo h($editPerson['last_name'] ?? ''); ?>">
                                         </div>
-                                        <div class="col-12 col-md-6">
+<div class="col-12"><div class="account-person-contact"><div class="account-contact-phone">
                                             <label class="form-label fw-bold">Phone <span class="text-danger">*</span></label>
                                             <input class="form-control" name="phone" placeholder="+44..." value="<?php echo h($editPerson['phone'] ?? ''); ?>" required>
-                                        </div>
-                                        <div class="col-12 col-md-6">
+                                        </div><div class="account-contact-postcode">
+                                            <label class="form-label fw-bold">Postcode <span class="text-danger">*</span></label>
+                                            <input class="form-control text-uppercase" name="postcode" placeholder="BT12 3AB" value="<?php echo h($editPerson['postcode'] ?? ''); ?>" required>
+                                        </div><div class="account-contact-address">
+                                            <label class="form-label fw-bold">Address <span class="text-danger">*</span></label>
+                                            <textarea class="form-control" name="address" rows="4" placeholder="House number, street, town" required><?php echo h($editPerson['address'] ?? ''); ?></textarea>
+                                        </div></div></div>
+<div class="col-12">
                                             <label class="form-label fw-bold">Rider qualification level</label>
                                             <select class="form-select" name="qualification_id">
                                                 <option value="">None</option>
@@ -1399,23 +1411,7 @@ $accountIntroAutoOpen = false;
                                                 <?php endforeach; ?>
                                             </select>
                                         </div>
-                                        <div class="col-12">
-                                            <label class="form-label fw-bold">Address <span class="text-danger">*</span></label>
-                                            <textarea class="form-control" name="address" rows="2" placeholder="House number, street, town" required><?php echo h($editPerson['address'] ?? ''); ?></textarea>
-                                        </div>
-                                        <div class="col-12 col-md-6">
-                                            <label class="form-label fw-bold">Postcode <span class="text-danger">*</span></label>
-                                            <input class="form-control text-uppercase" name="postcode" placeholder="BT12 3AB" value="<?php echo h($editPerson['postcode'] ?? ''); ?>" required>
-                                        </div>
-                                        <div class="col-12 col-md-6">
-                                            <label class="form-label fw-bold">Email (optional)</label>
-                                            <input type="email" class="form-control" name="email" value="<?php echo h($editPerson['email'] ?? ''); ?>">
-                                        </div>
-                                        <div class="col-12">
-                                            <div class="form-check mt-2 d-flex align-items-center gap-1"><input class="form-check-input" type="checkbox" id="person_ride_notice" name="ride_notice_opt_in" value="1" <?php echo !empty($editPerson['ride_notice_opt_in']) ? 'checked' : ''; ?>><label class="form-check-label fw-bold" for="person_ride_notice">Ride Reminders and Updates</label></div>
-                                            <div class="form-text">Only select this where the person has agreed. Essential emails about their own entries are handled separately.</div>
-                                        </div>
-                                        <div class="col-12 col-md-6">
+<div class="col-12 col-md-6">
                                             <label class="form-label fw-bold">Emergency contact name <span class="text-danger">*</span></label>
                                             <input class="form-control" name="emergency_contact_name" placeholder="Who we call in an emergency" value="<?php echo h($editPerson['emergency_contact_name'] ?? ''); ?>" required>
                                         </div>
@@ -2107,7 +2103,8 @@ $accountIntroAutoOpen = false;
 	                                                        $purchaseLabel = trim((string)($bookingItem['event_title'] ?? $bookingItem['event_name'] ?? ''));
 	                                                        if ($purchaseLabel === '') $purchaseLabel = 'Event entry';
 	                                                    }
-	                                                    if (!in_array($purchaseLabel, $purchaseLabels, true)) $purchaseLabels[] = $purchaseLabel;
+	                                                    $purchaseLabel = booking_entry_description($bookingItem, $purchaseLabel);
+	                                                    $purchaseLabels[] = $purchaseLabel;
 	                                                    $purchaseDetailLabel = $purchaseLabel;
 	                                                    if (isset($bookingItem['price'])) $purchaseDetailLabel .= ' — £' . number_format((float)$bookingItem['price'], 2);
 	                                                    $purchaseDetailLabels[] = $purchaseDetailLabel;
@@ -2134,7 +2131,7 @@ $accountIntroAutoOpen = false;
 	                                                    </td>
 	                                                    <td><?php echo isset($booking['total']) ? '£' . number_format((float)$booking['total'], 2) : '—'; ?></td>
 	                                                    <td class="text-muted small"><span class="d-none d-sm-inline"><?php echo h(format_display_date($booking['created_at'] ?? null, '—')); ?></span><span class="d-sm-none"><?php echo h($placedPhone); ?></span></td>
-	                                                    <td class="booking-actions-column text-end"><div class="d-flex flex-wrap justify-content-end gap-1"><button class="btn btn-sm btn-outline-secondary" type="button" data-account-detail-open>Summary</button><a class="btn btn-sm btn-outline-success" href="<?php echo h($basePath . '/bookings?booking=' . rawurlencode((string)($booking['id'] ?? $bookingRef)) . '#booking-purchase-' . rawurlencode((string)($booking['id'] ?? $bookingRef))); ?>">View</a></div></td>
+	                                                    <td class="booking-actions-column text-end"><div class="d-flex flex-wrap justify-content-end gap-1"><button class="btn btn-sm btn-outline-secondary" type="button" data-account-detail-open>Summary</button><a class="btn btn-sm btn-outline-success" href="<?php echo h($basePath . '/bookings?booking=' . rawurlencode((string)($booking['id'] ?? $bookingRef)) . '#booking-purchase-' . rawurlencode((string)($booking['id'] ?? $bookingRef))); ?>">Manage</a></div></td>
 	                                                </tr>
 	                                            <?php endforeach; ?>
 	                                        </tbody>
@@ -2197,31 +2194,30 @@ $accountIntroAutoOpen = false;
                             <input type="hidden" name="general_email_opt_in" value="<?php echo !empty($promptPerson['general_email_opt_in']) ? '1' : '0'; ?>">
                             <input type="hidden" name="ride_notice_opt_in" value="<?php echo !empty($promptPerson['ride_notice_opt_in']) ? '1' : '0'; ?>">
                             <input type="hidden" name="renewal_reminder_opt_in" value="<?php echo !empty($promptPerson['renewal_reminder_opt_in']) ? '1' : '0'; ?>">
-                            <div class="col-12 col-md-6">
-                                <label class="form-label fw-bold">First name <span class="text-danger">*</span></label>
-                                <input class="form-control" name="first_name" required value="<?php echo h($promptPerson['first_name'] ?? ''); ?>">
-                            </div>
-                            <div class="col-12 col-md-6">
-                                <label class="form-label fw-bold">Last name <span class="text-danger">*</span></label>
-                                <input class="form-control" name="last_name" required value="<?php echo h($promptPerson['last_name'] ?? ''); ?>">
-                            </div>
-                            <div class="col-12 col-md-6">
-                                <label class="form-label fw-bold">Phone <span class="text-danger">*</span></label>
-                                <input class="form-control" name="phone" placeholder="+44..." value="<?php echo h($promptPerson['phone'] ?? ''); ?>" required>
-                            </div>
                             <div class="col-12">
-                                <label class="form-label fw-bold">Address <span class="text-danger">*</span></label>
-                                <textarea class="form-control" name="address" rows="2" placeholder="House number, street, town" required><?php echo h($promptPerson['address'] ?? ''); ?></textarea>
-                            </div>
-                            <div class="col-12 col-md-6">
-                                <label class="form-label fw-bold">Postcode <span class="text-danger">*</span></label>
-                                <input class="form-control text-uppercase" name="postcode" placeholder="BT12 3AB" value="<?php echo h($promptPerson['postcode'] ?? ''); ?>" required>
-                            </div>
-                            <div class="col-12 col-md-6">
                                 <label class="form-label fw-bold">Email (optional)</label>
                                 <input type="email" class="form-control" name="email" value="<?php echo h($promptPerson['email'] ?? ''); ?>">
                             </div>
-                            <div class="col-12 col-md-6">
+<div class="col-12 col-md-6">
+                                <label class="form-label fw-bold">First name <span class="text-danger">*</span></label>
+                                <input class="form-control" name="first_name" required value="<?php echo h($promptPerson['first_name'] ?? ''); ?>">
+                            </div>
+<div class="col-12 col-md-6">
+                                <label class="form-label fw-bold">Last name <span class="text-danger">*</span></label>
+                                <input class="form-control" name="last_name" required value="<?php echo h($promptPerson['last_name'] ?? ''); ?>">
+                            </div>
+<div class="col-12"><div class="account-person-contact"><div class="account-contact-phone">
+                                <label class="form-label fw-bold">Phone <span class="text-danger">*</span></label>
+                                <input class="form-control" name="phone" placeholder="+44..." value="<?php echo h($promptPerson['phone'] ?? ''); ?>" required>
+                            </div><div class="account-contact-postcode">
+                                <label class="form-label fw-bold">Postcode <span class="text-danger">*</span></label>
+                                <input class="form-control text-uppercase" name="postcode" placeholder="BT12 3AB" value="<?php echo h($promptPerson['postcode'] ?? ''); ?>" required>
+                            </div><div class="account-contact-address">
+                                <label class="form-label fw-bold">Address <span class="text-danger">*</span></label>
+                                <textarea class="form-control" name="address" rows="4" placeholder="House number, street, town" required><?php echo h($promptPerson['address'] ?? ''); ?></textarea>
+                            </div></div></div>
+
+<div class="col-12 col-md-6">
                                 <label class="form-label fw-bold">Emergency contact name <span class="text-danger">*</span></label>
                                 <input class="form-control" name="emergency_contact_name" placeholder="Who we call in an emergency" value="<?php echo h($promptPerson['emergency_contact_name'] ?? ''); ?>" required>
                             </div>
@@ -2308,18 +2304,6 @@ $accountIntroAutoOpen = false;
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
     <script>
-        document.querySelectorAll('.btn-toggle').forEach(btn => {
-            btn.addEventListener('click', () => {
-                document.querySelectorAll('.btn-toggle').forEach(b => b.classList.remove('active'));
-                document.querySelectorAll('.tab-pane').forEach(pane => pane.classList.add('d-none'));
-                btn.classList.add('active');
-                const target = btn.getAttribute('data-target');
-                document.getElementById(target)?.classList.remove('d-none');
-                const title = document.getElementById('auth-form-title');
-                if (title) title.textContent = target === 'register' ? 'Create Account' : 'Log In';
-            });
-        });
-
         document.querySelectorAll('input, select, textarea').forEach(el => {
             const original = el.getAttribute('placeholder');
             if (original) {
