@@ -972,3 +972,11 @@ including when the cutoff occurs inside a nested link. Short reports retain
 their sanitised markup unchanged. Isolated checks passed paragraph/format
 preservation, nested link closure, intact href attributes, entities, Unicode
 length boundaries and sanitisation, plus PHP syntax and whitespace checks.
+
+Ride-report preview paragraph boundaries: when a report exceeds 1,000 decoded
+text characters, the preview ends at the last complete nonempty paragraph within
+that limit and adds an ellipsis. If no paragraph fits, the existing word-boundary
+fallback is used. Following siblings are removed through enclosing containers,
+keeping nested HTML and links balanced. Short reports remain unchanged. Isolated
+checks cover complete and nested paragraphs, long-first-paragraph fallback, links,
+entities and exact boundaries; PHP syntax and Git whitespace checks pass.

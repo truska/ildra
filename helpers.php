@@ -214,6 +214,34 @@ function rich_html_excerpt(string $value, int $limit = 1000): string
     $total = 0;
     foreach ($nodes as $node) $total += mb_strlen($normalise($node->nodeValue), 'UTF-8');
     if ($total > $limit) {
+        $count = 0;
+        $paragraphEnd = null;
+        $findParagraphEnd = static function (DOMNode $parent) use (&$findParagraphEnd, &$count, &$paragraphEnd, $limit, $normalise): void {
+            foreach ($parent->childNodes as $node) {
+                if ($node instanceof DOMText) {
+                    $count += mb_strlen($normalise($node->nodeValue), 'UTF-8');
+                } else {
+                    $findParagraphEnd($node);
+                    if ($node instanceof DOMElement && $node->tagName === 'p'
+                        && $count <= $limit && trim($normalise($node->textContent)) !== '') {
+                        $paragraphEnd = $node;
+                    }
+                }
+                if ($count > $limit) return;
+            }
+        };
+        $findParagraphEnd($root);
+        if ($paragraphEnd) {
+            // Remove following content at every nesting level, preserving enclosing tags.
+            for ($node = $paragraphEnd; $node !== $root; $node = $node->parentNode) {
+                while ($node->nextSibling) $node->parentNode->removeChild($node->nextSibling);
+            }
+            $paragraphEnd->appendChild($document->createTextNode('…'));
+            $total = 0;
+        }
+        // With no complete paragraph available, retain the word-boundary fallback below.
+    }
+    if ($total > $limit) {
         $remaining = $limit;
         $finished = false;
         $truncate = static function (DOMNode $parent) use (&$truncate, &$remaining, &$finished, $normalise): void {
