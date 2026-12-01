@@ -60,6 +60,18 @@ foreach ($allOrders as $order) {
     }
 }
 
+// Event shortcuts filter only purchases already authorised for this account.
+$managedEventId = max(0, (int)($_GET['event_id'] ?? 0));
+if ($managedEventId > 0) {
+    $orders = array_values(array_filter($orders, static function (array $order) use ($managedEventId): bool {
+        foreach ($order['items'] ?? [] as $item) {
+            if ((int)($item['event_id'] ?? 0) === $managedEventId && empty($item['is_withdrawn'])
+                && !in_array($item['booking_type'] ?? 'ride', ['membership', 'horse_logbook'], true)) return true;
+        }
+        return false;
+    }));
+}
+
 // Customer-facing ledger entries. Stripe's payment-processing rows are
 // intentionally omitted: the completed checkout is the purchase record.
 $transactionsByReference = [];
@@ -203,6 +215,7 @@ if ($pdo) {
             font-weight: 700;
             color: var(--green-alt);
         }
+        .modal.is-confirming [data-cancel-intro]{display:none!important}
         .cancel-choice {
             border-radius: 14px;
             padding: 0.95rem 1rem;
@@ -244,14 +257,14 @@ if ($pdo) {
             <?php include __DIR__ . '/views/alerts.php'; ?>
             <div class="card-soft p-4">
                 <div class="d-flex justify-content-between align-items-center mb-3">
-                    <div class="section-title mb-0">Purchases</div>
+                    <div class="section-title mb-0" id="managed-entries" style="scroll-margin-top:6rem"><?php echo $managedEventId > 0 ? 'Matching Purchases' : 'Purchases'; ?></div>
                     <a class="btn btn-outline-success btn-sm" href="<?php echo h($navItemEventsUrl); ?>">Browse Events</a>
                 </div>
             <?php if (!$orders): ?>
                 <div class="text-muted small">No bookings yet. Add entries and checkout.</div>
                 <?php else: ?>
                     <?php
-                        $pageSize = 10;
+                        $pageSize = $managedEventId > 0 ? max(1, count($orders)) : 10;
                         $page = max(1, (int)($_GET['page'] ?? 1));
                         $totalOrders = count($orders);
                         $totalPages = (int)max(1, ceil($totalOrders / $pageSize));
@@ -277,7 +290,7 @@ if ($pdo) {
                         $items = $order['items'] ?? [];
                         $total = isset($order['total']) ? '£' . number_format((float)$order['total'], 2) : '—';
                         $detailsId = 'booking-items-' . h($order['id'] ?? $order['booking_ref'] ?? uniqid('bk'));
-                        $itemsExpanded = $expandedBooking !== '' && $expandedBooking === (string)($order['id'] ?? $order['booking_ref'] ?? '');
+                        $itemsExpanded = $managedEventId > 0 || ($expandedBooking !== '' && $expandedBooking === (string)($order['id'] ?? $order['booking_ref'] ?? ''));
                         $nowTs = time();
                         $eventNames = [];
                         $cancelledItemCount = 0;
@@ -449,15 +462,15 @@ if ($pdo) {
                                                                 <div class="text-uppercase small fw-bold text-muted">Cancel entry</div>
                                                                 <h5 class="modal-title mb-0" id="<?php echo h($itemCancelModalId); ?>Label"><?php echo h($item['event_title'] ?? 'Entry'); ?></h5>
                                                             </div>
-                                                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                                            <button type="button" class="btn-close" data-cancel-intro data-bs-dismiss="modal" aria-label="Close"></button>
                                                         </div>
                                                         <div class="modal-body pt-3">
                                                             <?php if (!$cancelBlocked): ?>
-                                                                <p class="mb-2">This entry is still within the cancellation window.</p>
+                                                                <div data-cancel-intro><p class="mb-2">This entry is still within the cancellation window.</p>
                                                                 <?php if ($closeLabel !== ''): ?>
                                                                     <div class="text-muted small mb-3">Entries close at: <?php echo h($closeLabel); ?></div>
                                                                 <?php endif; ?>
-                                                                <p class="small text-muted mb-3">Credit returns the full entry amount to your ILDRA account for future purchases. A refund is sent to the original Stripe payment, less the <?php echo format_price($refundFee); ?> refund fee.</p>
+                                                                <p class="small text-muted mb-3">Credit returns the full entry amount to your ILDRA account for future purchases. A refund is sent to the original Stripe payment, less the <?php echo format_price($refundFee); ?> refund fee.</p></div>
                                                                 <form method="post" id="<?php echo h($itemCancelModalId); ?>-form"><input type="hidden" name="item_id" value="<?php echo (int)$item['id']; ?>"><input type="hidden" name="csrf" value="<?php echo h($bookingCancelCsrf); ?>"><div class="d-grid gap-2" id="<?php echo h($itemCancelModalId); ?>-choices">
                                                                     <button type="button" class="btn btn-success cancel-choice" data-credit-choice="<?php echo h($itemCancelModalId); ?>">
                                                                         <strong>Get Credit</strong>
@@ -467,10 +480,16 @@ if ($pdo) {
                                                                         <strong>Get Refund</strong>
                                                                         <span>Refund <?php echo format_price($refundPreview); ?> after the <?php echo format_price($refundFee); ?> refund fee.</span>
                                                                     </button>
-                                                                </div><div class="d-none" id="<?php echo h($itemCancelModalId); ?>-credit-confirm"><p class="mb-2 fw-semibold">Confirm credit of <?php echo format_price($itemPrice); ?></p><p class="small text-muted">This will cancel the entry and apply the full amount to your ILDRA account for a future purchase.</p><div class="d-flex gap-2"><button type="submit" name="action" value="cancel_entry_credit" class="btn btn-success">Confirm Credit</button><button type="button" class="btn btn-outline-secondary" data-credit-back="<?php echo h($itemCancelModalId); ?>">Back</button></div></div><div class="d-none" id="<?php echo h($itemCancelModalId); ?>-refund-confirm"><p class="mb-2 fw-semibold">Confirm refund of <?php echo format_price($refundPreview); ?></p><p class="small text-muted">This will cancel the entry and ask Stripe to return the funds to the original payment method. It can take up to five days to show on your statement.</p><div class="d-flex gap-2"><button type="submit" name="action" value="cancel_entry_refund" class="btn btn-danger">Confirm Refund</button><button type="button" class="btn btn-outline-secondary" data-refund-back="<?php echo h($itemCancelModalId); ?>">Back</button></div></div></form><p class="small text-muted border-top pt-3 mt-3 mb-0">If you want to change your entry (for example, rider, horse, class, or rosette selection), please cancel it by selecting <strong>Credit</strong>, then re-enter with the new details and use your new credit balance to pay.</p>
+                                                                </div>
+                                                                <?php foreach (['credit'=>'Credit','refund'=>'Refund'] as $method=>$label): ?>
+                                                                <div class="d-none" id="<?php echo h($itemCancelModalId); ?>-<?php echo $method; ?>-confirm">
+                                                                    <div class="d-flex flex-wrap gap-2"><button type="submit" name="action" value="cancel_entry_<?php echo $method; ?>" class="btn btn-success">Confirm <?php echo $label; ?></button><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button></div>
+                                                                </div>
+                                                                <?php endforeach; ?>
+                                                                </form><p data-cancel-intro class="small text-muted border-top pt-3 mt-3 mb-0">If you want to change your entry (for example, rider, horse, class, or rosette selection), please cancel it by selecting <strong>Credit</strong>, then re-enter with the new details and use your new credit balance to pay.</p>
                                                             <?php endif; ?>
                                                         </div>
-                                                        <div class="modal-footer border-0 pt-0">
+                                                        <div class="modal-footer border-0 pt-0" data-cancel-intro>
                                                             <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
                                                         </div>
                                                     </div>
@@ -557,32 +576,25 @@ if ($pdo) {
                 }
             }
         }
-        document.querySelectorAll('[data-refund-choice]').forEach((button) => {
+        document.querySelectorAll('[data-credit-choice], [data-refund-choice]').forEach((button) => {
             button.addEventListener('click', () => {
-                const id = button.dataset.refundChoice;
+                const id = button.dataset.creditChoice || button.dataset.refundChoice;
+                const method = button.hasAttribute('data-credit-choice') ? 'credit' : 'refund';
+                const modal = document.getElementById(id);
+                modal.classList.add('is-confirming');
                 document.getElementById(id + '-choices').classList.add('d-none');
-                document.getElementById(id + '-refund-confirm').classList.remove('d-none');
+                const confirmation = document.getElementById(id + '-' + method + '-confirm');
+                confirmation.classList.remove('d-none');
+                confirmation.querySelector('button[type="submit"]').focus();
             });
         });
         document.querySelectorAll('[data-credit-choice]').forEach((button) => {
-            button.addEventListener('click', () => {
-                const id = button.dataset.creditChoice;
-                document.getElementById(id + '-choices').classList.add('d-none');
-                document.getElementById(id + '-credit-confirm').classList.remove('d-none');
-            });
-        });
-        document.querySelectorAll('[data-credit-back]').forEach((button) => {
-            button.addEventListener('click', () => {
-                const id = button.dataset.creditBack;
-                document.getElementById(id + '-credit-confirm').classList.add('d-none');
+            const id = button.dataset.creditChoice;
+            const modal = document.getElementById(id);
+            modal.addEventListener('hidden.bs.modal', () => {
+                modal.classList.remove('is-confirming');
                 document.getElementById(id + '-choices').classList.remove('d-none');
-            });
-        });
-        document.querySelectorAll('[data-refund-back]').forEach((button) => {
-            button.addEventListener('click', () => {
-                const id = button.dataset.refundBack;
-                document.getElementById(id + '-refund-confirm').classList.add('d-none');
-                document.getElementById(id + '-choices').classList.remove('d-none');
+                ['credit', 'refund'].forEach(method => document.getElementById(id + '-' + method + '-confirm').classList.add('d-none'));
             });
         });
         const completionModal = document.getElementById('entry-cancellation-complete');

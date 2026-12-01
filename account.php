@@ -2148,8 +2148,8 @@ $accountIntroAutoOpen = false;
 	                    <div class="col-lg-6">
 	                        <?php if ($authView !== 'reset'): ?>
                         <div class="p-3 p-lg-4 mb-3 auth-helper">
-                            <div class="fw-bold mb-1"><?= in_array($authView, ['forgot', 'reset-sent', 'reset'], true) ? 'Password recovery' : 'Create or access your account' ?></div>
-                            <div class="text-muted small"><?= in_array($authView, ['forgot', 'reset-sent', 'reset'], true) ? 'Use the emailed reset link to choose a new password. You do not need your old password.' : 'Save your rider and horse details, keep track of bookings and revisit your basket any time.' ?></div>
+                            <div class="fw-bold mb-1"><?= in_array($authView, ['forgot', 'reset-sent', 'reset'], true) ? 'Password recovery' : 'Save your rider and horse details, keep track of purchases and revisit your basket anytime.' ?></div>
+                            <?php if (in_array($authView, ['forgot', 'reset-sent', 'reset'], true)): ?><div class="text-muted small">Use the emailed reset link to choose a new password. You do not need your old password.</div><?php endif; ?>
                         </div>
                         <?php endif; ?>
                         <?php include __DIR__ . '/views/auth_forms.php'; ?>

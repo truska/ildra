@@ -426,3 +426,18 @@ function hydrate_booking_item(array $item): array
     $item['metadata'] = $decoded;
     return $item;
 }
+
+/** Event IDs with active entries manageable under the Purchases ownership rules. */
+function manageable_entry_event_ids(?PDO $pdo, ?array $user): array
+{
+    if (!$pdo || !$user) return [];
+    $userId = (int)($user['id'] ?? 0);
+    $email = strtolower(trim((string)($user['email'] ?? '')));
+    if ($userId <= 0 && $email === '') return [];
+    if (!ensure_bookings_tables($pdo)) return [];
+    $stmt = $pdo->prepare("SELECT DISTINCT bi.event_id FROM booking_items bi JOIN bookings b ON b.id=bi.booking_id
+        WHERE ((:user_id>0 AND b.user_id=:owner_id) OR (:email_present<>'' AND LOWER(b.contact_email)=:email))
+        AND bi.event_id>0 AND COALESCE(bi.is_withdrawn,0)=0 AND bi.booking_type NOT IN ('membership','horse_logbook')");
+    $stmt->execute([':user_id'=>$userId, ':owner_id'=>$userId, ':email_present'=>$email, ':email'=>$email]);
+    return array_fill_keys(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)), true);
+}

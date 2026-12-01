@@ -1126,3 +1126,49 @@ passed all five changed PHP files, desktop/mobile browser layout fixtures for
 all three person forms, mixed purchase and missing-name descriptions, login and
 registration rendering/navigation, and Git whitespace checks. No database writes,
 real sign-ups, emails or staging deployment were performed during verification.
+
+## 54. Simplified cancellation confirmation — 1 December 2026
+
+The initial Credit/Refund choice retains explanatory text and amounts. Selecting
+either hides that text, entry-close details, re-entry guidance and Close controls,
+leaving Cancel entry, the event title, a green Confirm Credit/Confirm Refund
+button and Cancel. Cancel dismisses without submitting; reopening resets the
+initial choices. Confirmation retains the existing item ID, CSRF and server-side
+credit/refund checks. The post-cancellation completion message is unchanged.
+
+Validation: isolated desktop/mobile browser tests intercept all submissions and
+verify exactly two visible final buttons, retained title, green confirmation,
+no POST on Cancel, reset on reopen and correct confirmation POST fields.
+PHP syntax and whitespace checks pass. No real cancellations or refunds occurred.
+
+## 55. Manage entries from calendar and event pages — 1 December 2026
+
+Signed-in accounts with active saved event entries see a grey Manage button above
+the green calendar CTA and immediately before Contact Us in the event summary.
+Availability follows Purchases ownership (booking user ID or account email),
+not Person sharing; withdrawn entries and membership/logbook-only items do not
+trigger it. Calendar cards use separate valid links with the Manage action above
+the card's stretched event link. Guests and accounts without entries see no button.
+
+Manage opens /bookings?event_id=<id>#managed-entries. After the existing account
+ownership filter, Purchases shows only bookings containing active entries for
+that event, with every matching purchase's items expanded. All matching purchases
+are shown together, including mixed baskets, rather than losing matches across
+pagination. Existing single-purchase links and ordinary pagination remain.
+Cancellation eligibility and confirmation are unchanged.
+
+Validation: PHP syntax/whitespace, isolated SQL ownership/email/withdrawn/type
+checks, mixed/multiple purchase filtering and conditional template checks pass.
+Desktop/mobile browser fixtures verify button placement and independently clickable
+Manage/event actions. No bookings, cancellations or refunds were performed.
+
+## 56. Manage shortcuts and cosmetic wrap-up — 1 December 2026
+
+Approved for commit/push: calendar/event Manage shortcuts, matching expanded
+purchases, simplified credit/refund confirmation, and the login helper wording
+Save your rider and horse details, keep track of purchases and revisit your
+basket anytime (with duplicate explanatory copy removed). Password recovery
+wording remains intact. Final PHP/whitespace, ownership/mixed-purchase, login
+rendering and desktop/mobile Manage/confirmation checks pass. Browser submission
+tests intercept POSTs; no real cancellations, refunds or emails were made.
+No staging deployment or data migration is included.
