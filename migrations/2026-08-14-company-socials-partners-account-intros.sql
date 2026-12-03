@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS company_socials (
 INSERT INTO company_socials (platform, label, url, display_order, is_active)
 SELECT
     'facebook',
-    'Endurance Riding Ireland',
+    'Irish Long Distance Riding Association',
     COALESCE(
         (SELECT setting_value FROM site_settings WHERE setting_key = 'company_facebook_url' LIMIT 1),
         'https://www.facebook.com/EnduranceRidingIreland'

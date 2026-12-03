@@ -583,7 +583,7 @@ admin_layout_start('Settings', 'settings');
                                     </div>
                                     <div class="col-12 col-md-3">
                                         <label class="form-label small fw-semibold">Display label</label>
-                                        <input class="form-control" name="socials[<?php echo (int)$socialIndex; ?>][label]" value="<?php echo h((string)($social['label'] ?? '')); ?>" placeholder="Endurance Riding Ireland">
+                                        <input class="form-control" name="socials[<?php echo (int)$socialIndex; ?>][label]" value="<?php echo h((string)($social['label'] ?? '')); ?>" placeholder="Irish Long Distance Riding Association">
                                     </div>
                                     <div class="col-12 col-md-4">
                                         <label class="form-label small fw-semibold">Page URL</label>

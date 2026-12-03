@@ -170,7 +170,7 @@ $exitActAsUrl = ($basePath ?? '') . '/?exit_act_as=1&return=' . rawurlencode(($b
             <div class="container home-intro-inner">
                 <div class="home-intro-copy">
                     <div class="home-intro-established"><?php echo h((string)($siteSettings['home_established_text'] ?? 'Established in 1990')); ?></div>
-                    <div class="home-intro-title"><?php echo h((string)($siteSettings['home_heading_text'] ?? 'Endurance Riding Ireland')); ?></div>
+                    <div class="home-intro-title"><?php echo h((string)($siteSettings['home_heading_text'] ?? 'Irish Long Distance Riding Association')); ?></div>
                     <div class="home-intro-tagline"><?php echo h((string)($siteSettings['hero_tagline'] ?? 'Home for Endurance Riding in Ireland')); ?></div>
                 </div>
                 <div class="home-intro-actions navbar-dark">

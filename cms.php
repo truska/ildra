@@ -117,7 +117,7 @@ HTML,
 <p>If you wish to cancel your entry please email us on <a href="mailto:webmaster@enduranceridingireland.com">webmaster@enduranceridingireland.com</a></p>
 <p>For any questions or other information relating to the ride please also email on the above address.</p>
 HTML,
-        'hero_title' => 'Endurance Riding Ireland LTD',
+        'hero_title' => 'Irish Long Distance Riding Association',
         'hero_subtitle' => 'Recognised by Horse Sport Ireland',
         'hero_tagline' => 'Home for Endurance Riding in Ireland',
         'hero_cta_label' => 'JOIN',
@@ -125,7 +125,7 @@ HTML,
         'hero_cta_2_label' => 'Horse Logbook',
         'hero_cta_2_url' => '/logbooks',
         'home_established_text' => 'Established in 1990',
-        'home_heading_text' => 'Endurance Riding Ireland',
+        'home_heading_text' => 'Irish Long Distance Riding Association',
         'home_carousel_interval_seconds' => 6,
         'welcome_title' => 'Welcome to ILDRA',
         'welcome_body' => "The Irish Long Distance Riding Association (1990) runs rides across Ireland for members and newcomers. Distances range from pleasure rides through competitive trail rides for experienced horses and riders.",
@@ -375,7 +375,7 @@ function ensureCompanySocialsTable(?PDO $pdo): void
             $facebookUrl = trim((string)($settings['company_facebook_url'] ?? ''));
             if ($facebookUrl !== '') {
                 $seed = $pdo->prepare("INSERT INTO company_socials (platform, label, url, display_order, is_active) VALUES ('facebook', :label, :url, 10, 1)");
-                $seed->execute([':label' => 'Endurance Riding Ireland', ':url' => $facebookUrl]);
+                $seed->execute([':label' => 'Irish Long Distance Riding Association', ':url' => $facebookUrl]);
             }
         }
     } catch (PDOException $e) {
