@@ -3,7 +3,7 @@ declare(strict_types=1);
 if (PHP_SAPI!=='cli') { http_response_code(404);exit; }
 ob_start();require __DIR__.'/entry_people.php';ob_end_clean();
 require_once dirname(__DIR__,2).'/entry_horses.php';
-$year=(int)date('Y');$date=date('Y-m-d',strtotime('+30 days'));$settings=getSiteSettings($pdo);
+$date=date('Y-m-d',strtotime('+30 days'));$year=(int)substr($date,0,4);$settings=getSiteSettings($pdo);
 $pdo->exec("INSERT INTO membership_types(id,name,membership_year,allows_ride_entries,allows_competitive_rides,status) VALUES (810001,'Fixture Rider',$year,1,1,'published')");
 $pdo->exec("INSERT INTO membership_purchases(member_id,membership_type_id,membership_year,status) VALUES (123,810001,$year,'active')");
 $pdo->exec("INSERT INTO people(id,owner_user_id,first_name,last_name,junior_or_senior) VALUES (810001,2,'Nonmember','Fixture','Senior'),(810002,2,'Recognised','Fixture','Senior')");
@@ -43,16 +43,21 @@ if (isset($render)) {
 }
 // Exercise the real POST controller as well as the selection endpoint helper.
 $postSource=str_replace("header('Location: ' . \$basePath . '/basket');\n                exit;",'$redirected=true;return;',$source);
-$postEntry=static function(int $person,int $horse,string $mode='registered',string $class='PR',array $existingBasket=[]) use ($pdo,$postSource,$currentUser):array {
+$postEntry=static function(int $person,int $horse,string $mode='registered',string $class='PR',array $existingBasket=[],array $overrides=[]) use ($pdo,$postSource,$currentUser):array {
     $_GET=['id'=>790001];$_SERVER['REQUEST_METHOD']='POST';$_SERVER['SCRIPT_NAME']='/event.php';
-    $_POST=['horse_selection_mode'=>$mode,'action'=>'add_booking','person_id'=>$person,'horse_id'=>$horse,'horse_name'=>'Forged name','class_code'=>$class,'contact_email'=>'fixture@example.invalid','emergency_contact_name'=>'Fixture Contact','emergency_contact_phone'=>'0123456789'];
+    $_POST=['horse_selection_mode'=>$mode,'action'=>'add_booking','person_id'=>$person,'horse_id'=>$horse,'horse_name'=>'Forged name','class_code'=>$class,'contact_email'=>'fixture@example.invalid','contact_phone'=>'0123456789','contact_postcode'=>'bt1 1aa','emergency_contact_name'=>'Fixture Contact','emergency_contact_phone'=>'0123456789'];
+    $_POST=array_replace($_POST,$overrides);
     $_SESSION['basket']=$existingBasket;$config=[];$alerts=[];$successMessage=null;$redirected=false;
     ob_start();try { eval(substr($postSource,5)); } finally { ob_end_clean(); }
     return ['redirected'=>$redirected,'basket'=>$basket,'alerts'=>$alerts];
 };
+foreach (['contact_phone','contact_postcode','contact_email','emergency_contact_name','emergency_contact_phone'] as $field) {
+    $missing=$postEntry(810001,810003,'registered','PR',[],[$field=>'   ']);
+    migrationCheck(!$missing['redirected'] && !$missing['basket'],'Missing entry contact accepted: '.$field);
+}
 $result=$postEntry(810001,810003);
 migrationCheck($result['redirected'],'Nonmember entry failed: '.json_encode($result['alerts']));
-$item=end($result['basket']);migrationCheck($item['metadata']['horse_id']===1 && $item['metadata']['horse_name']==='Not Registered','Nonmember forged horse accepted');
+$item=end($result['basket']);migrationCheck($item['metadata']['contact_postcode']==='BT1 1AA','Entry postcode not normalized');migrationCheck($item['metadata']['horse_id']===1 && $item['metadata']['horse_name']==='Not Registered','Nonmember forged horse accepted');
 $result=$postEntry(123,1);migrationCheck(!$result['redirected'],'Member registered mode accepted Not Registered');
 $result=$postEntry(123,810003,'not_registered');migrationCheck($result['redirected'],'Member switch-off entry failed');
 $item=end($result['basket']);migrationCheck($item['metadata']['horse_id']===1 && $item['metadata']['horse_name']==='Not Registered','Member placeholder not canonical');
@@ -65,4 +70,14 @@ $pdo->prepare('UPDATE events SET classes_offered=? WHERE id=790001')->execute([j
 ])]);
 $result=$postEntry(123,810003,'not_registered','CTR');
 migrationCheck(!$result['redirected'] && str_contains(json_encode($result['alerts']),'valid ILDRA logbook'),'Switch off bypassed competitive horse qualification');
+// Required free-text responses are checked by the real entry POST controller.
+$pdo->exec("INSERT INTO entry_components(id,name,type,input_kind,is_active) VALUES (890001,'Fixture text','question','text',1),(890002,'Fixture long text','question','textarea',1)");
+$pdo->prepare('UPDATE entry_components SET allowed_event_type_ids=? WHERE id IN (890001,890002)')->execute([json_encode([$rideType])]);
+$pdo->exec("INSERT INTO event_entry_components(event_id,component_id,is_enabled) VALUES (790001,890001,1),(790001,890002,1)");
+foreach ([[],[890001=>'Text only'],[890001=>'   ',890002=>'Response']] as $responses) {
+    $result=$postEntry(810001,1,'registered','PR',[],['component_value'=>$responses]);
+    migrationCheck(!$result['redirected'] && !$result['basket'],'Empty free-text response accepted');
+}
+$result=$postEntry(810001,1,'registered','PR',[],['component_value'=>[890001=>'Response',890002=>'Long response']]);
+migrationCheck($result['redirected'],'Complete free-text responses rejected: '.json_encode($result['alerts']));
 echo "PASS: horse catalogue grouping, membership/recognition eligibility, event-year logbooks, automatic idempotent linking, unchanged ownership, minimal data and revoked/expired/archived guards. Temporary tables only.\n";

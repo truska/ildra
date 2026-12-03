@@ -308,6 +308,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
         $riderName = trim((string)($_POST['rider_name'] ?? ''));
         $contactEmail = trim((string)($_POST['contact_email'] ?? ''));
         $contactPhone = trim((string)($_POST['contact_phone'] ?? ''));
+        $contactPostcode = normalise_postcode((string)($_POST['contact_postcode'] ?? ''));
         $emergencyContactName = trim((string)($_POST['emergency_contact_name'] ?? ''));
         $emergencyContactPhone = trim((string)($_POST['emergency_contact_phone'] ?? ''));
         $accompanyingAdult = trim((string)($_POST['accompanying_adult'] ?? ''));
@@ -368,6 +369,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
         }
         if ($personId <= 0 || $horseId <= 0 || $riderName === '' || $horseName === '' || $contactEmail === '') {
             $alerts[] = ['type' => 'danger', 'message' => 'Choose a rider and horse, and provide a contact email.'];
+        }
+        if ($contactPhone === '' || $contactPostcode === '') {
+            $alerts[] = ['type' => 'danger', 'message' => 'Provide a contact phone number and postcode.'];
+        }
+        if ($contactEmail !== '' && !filter_var($contactEmail, FILTER_VALIDATE_EMAIL)) {
+            $alerts[] = ['type' => 'danger', 'message' => 'Provide a valid contact email.'];
         }
         if ($emergencyContactName === '' || $emergencyContactPhone === '') {
             $alerts[] = ['type' => 'danger', 'message' => 'Provide an emergency contact name and phone number for this ride.'];
@@ -433,6 +440,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                     $alerts[] = ['type'=>'danger','message'=>'Please choose an option for ' . h($component['name'] ?? 'this question') . '.']; break;
                 }
                 $rawValue = $inputKind === 'checkbox' ? (isset($componentSelections[$compId]) ? 'on' : '') : trim((string)($componentValues[$compId] ?? ''));
+                if (in_array($inputKind, ['text', 'textarea'], true) && $rawValue === '') {
+                    $alerts[] = ['type'=>'danger','message'=>'Please complete ' . ($component['label_override'] ?? $component['name'] ?? 'this question') . '.'];
+                    break;
+                }
                 $quantity = $inputKind === 'quantity' ? max(0, (int)$rawValue) : 0;
                 $type = $component['type'] ?? 'product';
                 $isProduct = $type === 'product';
@@ -473,6 +484,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                     'line_total' => $lineTotal !== 0.0 ? round($lineTotal, 2) : null,
                 ];
             }
+            if (!$alerts) {
             $useForeignRecognitionPrice = !empty($selectedClass['is_member_price'])
                 && $selectedPersonHasExternalRecognition
                 && !$selectedPersonHasActiveMembership
@@ -491,6 +503,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                 'rider_name' => $riderName,
                 'contact_email' => $contactEmail,
                 'contact_phone' => $contactPhone,
+                'contact_postcode' => $contactPostcode,
                 'emergency_contact_name' => $emergencyContactName,
                 'emergency_contact_phone' => $emergencyContactPhone,
                 'accompanying_adult' => $accompanyingAdult !== '' ? $accompanyingAdult : null,
@@ -525,6 +538,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                 $_SESSION['flash_success'] = 'Entry added to your basket.';
                 header('Location: ' . $basePath . '/basket');
                 exit;
+            }
             }
         }
 }
@@ -964,7 +978,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
 
 	                                <?php if ($isLoggedIn): ?>
 	                                    <div class="col-12 form-section">
-	                                        <div class="fw-bold mb-2">Entry selections</div>
+	                                        <div class="fw-bold mb-2">Entries Close<?php if ($isLateEntry ? $lateEntryCloseDt : $entryCloseDt): ?> <?php echo h(($isLateEntry ? $lateEntryCloseDt : $entryCloseDt)->format('jS M Y H:i')); ?><?php endif; ?></div>
 	                                        <div class="row g-3">
 	                                            <div class="col-12 col-md-6">
 	                                                <label class="form-label" for="prefillPerson">Rider <span class="text-danger">*</span></label>
@@ -1106,8 +1120,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                                                 <div class="validation-message small d-none" data-validation-for="contact_email">Please enter a valid email.</div>
                                             </div>
                                             <div class="mb-0">
-                                                <label class="form-label" for="contactPhone">Phone <span class="text-muted">(optional)</span></label>
-                                                <input type="text" name="contact_phone" id="contactPhone" class="form-control" placeholder="+44..." value="<?php echo h((string)($_POST['contact_phone'] ?? '')); ?>" data-prefill="person.phone">
+                                                <label class="form-label" for="contactPhone">Phone <span class="text-danger">*</span></label>
+                                                <input type="text" name="contact_phone" id="contactPhone" class="form-control" placeholder="+44..." value="<?php echo h((string)($_POST['contact_phone'] ?? '')); ?>" data-prefill="person.phone" data-required="true" required>
+                                                <div class="validation-message small d-none" data-validation-for="contact_phone">Please enter a phone number.</div>
+                                            </div>
+                                            <div class="mt-3">
+                                                <label class="form-label" for="contactPostcode">Postcode <span class="text-danger">*</span></label>
+                                                <input type="text" name="contact_postcode" id="contactPostcode" class="form-control" value="<?php echo h(normalise_postcode((string)($_POST['contact_postcode'] ?? ''))); ?>" data-prefill="person.postcode" data-required="true" required autocomplete="postal-code" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase">
+                                                <div class="validation-message small d-none" data-validation-for="contact_postcode">Please enter a postcode.</div>
                                             </div>
                                             <div class="row g-3 mt-1">
                                                 <div class="col-12 col-md-6">
@@ -1147,7 +1167,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                                         ?>
                                         <div class="col-12 form-section">
                                             <div class="component-card border rounded p-3" data-price="<?php echo h($price); ?>" data-product="<?php echo $ctype === 'product' ? '1' : '0'; ?>" data-required="<?php echo $isRequiredProduct ? '1' : '0'; ?>">
-                                                <div class="fw-bold mb-2"><?php echo h($label); ?></div>
+                                                <div class="fw-bold mb-2"><?php echo h($label); ?><?php if (in_array($inputKind,['text','textarea'],true)): ?> <span class="text-danger">*</span><?php endif; ?></div>
                                                 <?php if ($descriptionHtml !== ''): ?>
                                                     <div class="text-muted small mb-3"><?php echo $descriptionHtml; ?></div>
                                                 <?php endif; ?>
@@ -1206,10 +1226,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                                                         <div class="text-muted small">Optional add-on. Tick to include.</div>
                                                     <?php endif; ?>
                                                 <?php elseif ($inputKind === 'textarea'): ?>
-                                                    <textarea class="form-control component-input wysiwyg-field" id="component_<?php echo $compId; ?>" name="component_value[<?php echo $compId; ?>]" rows="3" placeholder="Enter response"><?php echo h($inputValue); ?></textarea>
+                                                    <textarea class="form-control component-input wysiwyg-field" id="component_<?php echo $compId; ?>" name="component_value[<?php echo $compId; ?>]" rows="3" placeholder="Enter response" data-required="true" required><?php echo h($inputValue); ?></textarea>
                                                     <?php if ($hasCost && !$showSelector): ?><div class="small text-muted mt-1">+<?php echo h(format_price($price)); ?></div><?php endif; ?>
                                                 <?php else: ?>
-                                                    <input type="text" class="form-control component-input" id="component_<?php echo $compId; ?>" name="component_value[<?php echo $compId; ?>]" value="<?php echo h($inputValue); ?>" placeholder="Enter response">
+                                                    <input type="text" class="form-control component-input" id="component_<?php echo $compId; ?>" name="component_value[<?php echo $compId; ?>]" value="<?php echo h($inputValue); ?>" placeholder="Enter response" data-required="true" required>
                                                     <?php if ($hasCost && !$showSelector): ?><div class="small text-muted mt-1">+<?php echo h(format_price($price)); ?></div><?php endif; ?>
                                                 <?php endif; ?>
                                             </div>

@@ -173,3 +173,23 @@ rules) should be collapsed behind an explicit “Customise event setup” action
 - Distinguish booking-level and attendee-level components explicitly.
 - Do not expose horse/rider/class blocks for a non-ride profile.
 
+
+## Required entry text fields — 3 December 2026
+
+The ride entry form now requires contact phone and postcode alongside email and
+emergency contact details. Postcode uses the shared uppercase formatter and is
+normalised again on the server, then retained as `contact_postcode` in entry
+metadata. Available owned-rider postcode values prefill through the existing
+contact mechanism; shared rider privacy remains unchanged. Postcode is used for
+the entry and does not silently update the rider's profile.
+
+Text and textarea component responses are mandatory in browser and server
+validation. Component validation failures prevent basket creation. Accompanying
+adult remains conditional on junior entry; optional paid selections retain their
+existing opt-in behaviour. No schema migration is required.
+
+Verification uses the existing contact PHP/Chromium fixtures with temporary
+shadow tables, required-contact omissions, blank text/textarea responses,
+complete-entry acceptance and uppercase postcode storage/input. The horse fixture
+now derives its logbook year from the event date so December tests also work
+when the event falls in January. No real entries or emails are created.

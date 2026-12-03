@@ -9,10 +9,11 @@ const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('nod
    const url=route.request().url();
    if(url.includes('bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js'))return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('/tmp/ildra-bootstrap-5.3.2.bundle.min.js')});
    if(url.includes('bootstrap@5.3.2/dist/css/bootstrap.min.css'))return route.fulfill({contentType:'text/css',body:fs.readFileSync('/tmp/ildra-bootstrap-5.3.2.min.css')});
-   for(const name of ['entry_person','entry_horses'])if(url.endsWith(`/assets/${name}.js`))return route.fulfill({contentType:'application/javascript',body:fs.readFileSync(`assets/${name}.js`)});
+   for(const name of ['entry_person','entry_horses','postcodes'])if(url.endsWith(`/assets/${name}.js`))return route.fulfill({contentType:'application/javascript',body:fs.readFileSync(`assets/${name}.js`)});
    if(url.includes('/event.php'))return route.fulfill({contentType:'text/html',body:html});return route.abort();
   });
   await page.goto('http://entry.test/event.php?id=790001');
+  await page.addScriptTag({content:fs.readFileSync('assets/postcodes.js','utf8')});
   await page.evaluate(()=>{
    window.submits=[];document.addEventListener('submit',e=>{
     if(e.target.id==='entryForm'&&!e.defaultPrevented){e.preventDefault();window.submits.push(new FormData(e.target).get('save_rider_contact'));}
@@ -21,9 +22,15 @@ const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('nod
   await page.locator('#prefillPerson').selectOption('700002');
   await page.locator('#rideTypeSelect').selectOption(await page.locator('#rideTypeSelect option').evaluateAll(options=>options.find(o=>o.value&&!o.disabled).value));
   await page.locator('#classSelect').selectOption('PR');
+  assert.equal(await page.locator('#contactPhone').getAttribute('required'),'');
+  assert.equal(await page.locator('#contactPostcode').getAttribute('required'),'');
   await page.locator('#contactPhone').fill('new-phone');
+  await page.locator('#contactPostcode').fill('bt1 1aa');
+  assert.equal(await page.locator('#contactPostcode').inputValue(),'BT1 1AA');
   await page.locator('#emergencyContactName').fill('New Name');
   await page.locator('#emergencyContactPhone').fill('new-emergency-phone');
+  await page.locator('#component_890001').fill('Fixture response');
+  await page.locator('#component_890002').fill('Fixture long response');
   if(answer==='complete')await page.evaluate(()=>{peopleData.find(p=>Number(p.id)===700002).contact_missing.emergency_contact_phone=false;});
   await page.locator('#submitEntry').click();
   if(answer==='complete') {
