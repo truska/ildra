@@ -193,3 +193,49 @@ shadow tables, required-contact omissions, blank text/textarea responses,
 complete-entry acceptance and uppercase postcode storage/input. The horse fixture
 now derives its logbook year from the event date so December tests also work
 when the event falls in January. No real entries or emails are created.
+
+## Riders without their own email — 3 December 2026
+
+Another Person starts with an empty, optional email. Leaving it blank or entering
+the signed-in account's email opens the new rider details rather than selecting
+the account holder. The new Person belongs to that account and retains either
+an empty email or the supplied shared contact email. Required identity/contact
+fields, junior date-of-birth validation and default-off email preferences remain.
+Retries reuse an active owned Person with the same names and DOB; a different
+child is not merged just because they share a contact email. Other emails retain
+the existing-record lookup and sharing guards. Blank emails never look up or
+link records from another account. Main entry contact email is still mandatory.
+
+Verification: temporary-table tests cover both email options, separate siblings,
+retry reuse, required details and existing lookup/privacy guards. Browser fixtures
+cover the initially empty optional field, progressing without an email, validation
+and rider selection without losing entry details across desktop/mobile sizes.
+
+## Hide automatic horse selection — 3 December 2026
+
+When the selected rider has no horse choice and automatically uses Not
+Registered, the horse selection column is hidden. The underlying select still
+sets the canonical horse ID/name through its existing change handler, and the
+server retains its existing Not Registered enforcement. Selecting a rider who
+can choose a horse restores the section. Member switch controls remain available
+so turning registered-horse selection off can still be reversed.
+
+Verification: temporary-table entry tests and desktop/mobile browser fixtures
+cover hidden selection, retained placeholder ID/name and restored horse choice.
+
+## Restore member horse dropdown — 3 December 2026
+
+This supersedes the member switch described above. The toggle and its hidden
+mode field are removed. Members choose directly from Not Registered, a divider,
+their eligible owned/linked horses together in alphabetical order, another
+divider, and other horses alphabetically. For members, other horses must have a
+current logbook covering the ride year; recognition-only other horses are not
+listed. Existing eligibility for the My horses group remains pending any further
+instruction. Selecting another horse retains automatic linking and moves it into
+the alphabetical My horses group. Nonmember automatic Not Registered hiding
+remains. Server handling accepts the canonical placeholder directly and still
+enforces the existing competitive-class horse qualification rules.
+
+Temporary-table POST tests and desktop/mobile browser checks cover direct
+placeholder selection, group order, alphabetical sorting, omitted recognition-only
+other horses, automatic linking, removed toggle and nonmember visibility.

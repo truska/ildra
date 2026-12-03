@@ -18,10 +18,10 @@
    <div class="modal-body">
     <?php echo csrf_input(); ?><input type="hidden" name="stage" value="email">
     <div class="alert alert-danger d-none" id="entryPersonError" role="alert"></div>
-    <p class="small text-muted mb-2">Enter the rider’s email address. We’ll use their existing record if they already have one.</p>
-    <div class="mb-2"><label class="form-label" for="entryPersonEmail">Email address <span class="text-danger">*</span></label><input class="form-control" type="email" id="entryPersonEmail" name="email" autocomplete="email" maxlength="255" required></div>
+    <p class="small text-muted mb-2">Enter the rider’s email address to check for an existing record. If they have no email, or you don’t know it, leave this blank or enter your own email and add their details.</p>
+    <div class="mb-2"><label class="form-label" for="entryPersonEmail">Email address (optional)</label><input class="form-control" type="email" id="entryPersonEmail" name="email" autocomplete="email" maxlength="255"></div>
     <div id="entryPersonDetails" hidden>
-     <p class="small text-muted mb-2">No existing rider was found. Add their details to People.</p>
+     <p class="small text-muted mb-2">Add the rider’s own details to People.</p>
      <div class="row">
       <div class="col-md-6 mb-2"><label class="form-label" for="entryPerson_first_name">First name <span class="text-danger">*</span></label><input class="form-control" id="entryPerson_first_name" name="first_name" type="text" required></div>
       <div class="col-md-6 mb-2"><label class="form-label" for="entryPerson_last_name">Surname <span class="text-danger">*</span></label><input class="form-control" id="entryPerson_last_name" name="last_name" type="text" required></div>

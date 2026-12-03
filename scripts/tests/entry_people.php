@@ -8,6 +8,21 @@ $s=$pdo->prepare('INSERT INTO users(id,email,password_hash,role_id,first_name,la
 foreach ([700001=>['owner@example.invalid','Owner','Account'],700002=>['login-only@example.invalid','Login','Only'],700003=>['canonical@example.invalid','Canonical','Rider']] as $id=>[$email,$first,$last]) $s->execute([$id,$email,password_hash('fixture password',PASSWORD_DEFAULT),$role,$first,$last]);
 $pdo->exec("INSERT INTO people(id,owner_user_id,first_name,last_name,email,phone,address,postcode,dob,junior_or_senior,emergency_contact_name,emergency_contact_phone) VALUES (700001,700001,'Existing','Rider','existing@example.invalid','private-phone','private-address','PRIVATE','1990-01-01','Senior','private-contact','private-emergency'),(700002,700003,'Canonical','Rider','old-canonical@example.invalid',NULL,NULL,NULL,NULL,'Senior',NULL,NULL)");
 $details=['first_name'=>'New','last_name'=>'Rider','phone'=>'0123456789','address'=>'Fixture address','postcode'=>'bt1- 1aa!','junior_or_senior'=>'Senior','dob'=>'','emergency_contact_name'=>'Emergency Contact','emergency_contact_phone'=>'0123456790'];
+// A missing rider email or the signed-in parent's email opens details, never the parent record.
+$parentEmail=(string)$pdo->query('SELECT email FROM users WHERE id=2')->fetchColumn();
+foreach (['',$parentEmail] as $index=>$email) {
+    migrationCheck(entryResolvePerson($pdo,2,$email)===['status'=>'details','email'=>strtolower($email)],'Family rider email did not open details');
+    $child=$details;$child['first_name']='Child '.$index;$child['junior_or_senior']='Junior';$child['dob']='2015-05-12';
+    $added=entryResolvePerson($pdo,2,$email,$child);
+    migrationCheck($added['status']==='ready' && $added['person_id']!==123,'Family email selected parent');
+    $record=fetchPersonForUserById($pdo,2,$added['person_id']);
+    migrationCheck((int)$record['owner_user_id']===2 && $record['first_name']===$child['first_name'] && (string)$record['email']===strtolower($email),'Family rider details or ownership incorrect');
+    migrationCheck(entryResolvePerson($pdo,2,$email,$child)['person_id']===$added['person_id'],'Retry duplicated family rider');
+    $child['first_name']='Sibling '.$index;
+    $sibling=entryResolvePerson($pdo,2,$email,$child);
+    migrationCheck($sibling['person_id']!==$added['person_id'],'Different children merged by shared email');
+}
+migrationCheck(entryResolvePerson($pdo,2,'',[])['status']==='error','No-email rider bypassed required details');
 $before=(int)$pdo->query('SELECT COUNT(*) FROM people')->fetchColumn();
 $found=entryResolvePerson($pdo,2,' EXISTING@EXAMPLE.INVALID ');
 migrationCheck($found===['status'=>'ready','person_id'=>700001],'Existing rider not reused');

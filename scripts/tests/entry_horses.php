@@ -58,8 +58,8 @@ foreach (['contact_phone','contact_postcode','contact_email','emergency_contact_
 $result=$postEntry(810001,810003);
 migrationCheck($result['redirected'],'Nonmember entry failed: '.json_encode($result['alerts']));
 $item=end($result['basket']);migrationCheck($item['metadata']['contact_postcode']==='BT1 1AA','Entry postcode not normalized');migrationCheck($item['metadata']['horse_id']===1 && $item['metadata']['horse_name']==='Not Registered','Nonmember forged horse accepted');
-$result=$postEntry(123,1);migrationCheck(!$result['redirected'],'Member registered mode accepted Not Registered');
-$result=$postEntry(123,810003,'not_registered');migrationCheck($result['redirected'],'Member switch-off entry failed');
+$result=$postEntry(123,1);migrationCheck($result['redirected'],'Member could not select Not Registered');
+$result=$postEntry(123,1);migrationCheck($result['redirected'],'Member placeholder entry failed');
 $item=end($result['basket']);migrationCheck($item['metadata']['horse_id']===1 && $item['metadata']['horse_name']==='Not Registered','Member placeholder not canonical');
 $result=$postEntry(123,810005);migrationCheck(!$result['redirected'] && !empty($result['alerts']),'Expired horse POST accepted');
 $result=$postEntry(123,810003);migrationCheck($result['redirected'],'Member entry failed: '.json_encode($result['alerts']));
@@ -68,8 +68,8 @@ migrationCheck((int)$pdo->query('SELECT COUNT(*) FROM user_horse_links WHERE use
 $pdo->prepare('UPDATE events SET classes_offered=? WHERE id=790001')->execute([json_encode([
     ['code'=>'PR','label'=>'Fixture Pleasure Ride','price'=>20],['code'=>'CTR','class_group'=>'CTR','label'=>'Fixture CTR','price'=>30],
 ])]);
-$result=$postEntry(123,810003,'not_registered','CTR');
-migrationCheck(!$result['redirected'] && str_contains(json_encode($result['alerts']),'valid ILDRA logbook'),'Switch off bypassed competitive horse qualification');
+$result=$postEntry(123,1,'registered','CTR');
+migrationCheck(!$result['redirected'] && str_contains(json_encode($result['alerts']),'valid ILDRA logbook'),'Not Registered bypassed competitive horse qualification');
 // Required free-text responses are checked by the real entry POST controller.
 $pdo->exec("INSERT INTO entry_components(id,name,type,input_kind,is_active) VALUES (890001,'Fixture text','question','text',1),(890002,'Fixture long text','question','textarea',1)");
 $pdo->prepare('UPDATE entry_components SET allowed_event_type_ids=? WHERE id IN (890001,890002)')->execute([json_encode([$rideType])]);

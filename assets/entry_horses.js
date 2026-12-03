@@ -4,10 +4,6 @@
     const dataEl = document.getElementById('entryRiderData');
     const form = document.getElementById('entryForm');
     if (!rider || !select || !dataEl || !form) return;
-    const toggle = document.getElementById('horseSelectionToggle');
-    const toggleWrap = document.getElementById('horseSelectionToggleWrap');
-    const selectionMode = document.getElementById('horseSelectionMode');
-    let activeRiderId = null, previousHorse = '';
     const member = () => rider.selectedOptions[0]?.dataset.memberActive === '1';
     const remembered = new Set();
     const error = document.getElementById('entryHorseError');
@@ -22,11 +18,9 @@
         const payload = data(), catalog = payload.horse_catalogue;
         (catalog.remembered || []).forEach(id => remembered.add(Number(id)));
         const pid = Number(rider.value || 0);
-        if (activeRiderId !== pid) { toggle.checked = true;previousHorse = '';activeRiderId = pid; }
-        toggleWrap.hidden = !member();toggle.disabled = !member();
-        const selectionOff = member() && !toggle.checked;
-        selectionMode.value = selectionOff ? 'not_registered' : 'registered';
-        const canChoose = pid > 0 && eligible() && !selectionOff;
+        const canChoose = pid > 0 && eligible();
+        // Keep canonical placeholder fields populated while hiding an unavailable choice.
+        document.getElementById('entryHorseSelection').hidden = pid > 0 && !eligible();
         const required = document.getElementById('horseRequiredMark');
         required.hidden = !canChoose;select.required = canChoose;select.dataset.required = canChoose ? 'true' : 'false';
         select.disabled = !canChoose;error.classList.add('d-none');select.classList.remove('is-invalid');
@@ -38,27 +32,23 @@
             const own = new Set((catalog.own_by_person?.[pid] || []).map(Number));
             const linked = new Set((catalog.linked_by_person?.[pid] || []).map(Number));
             remembered.forEach(id => { if (!own.has(id)) linked.add(id); });
-            const ownedHorses = horses.filter(horse => own.has(horse.id));
-            const linkedHorses = horses.filter(horse => !own.has(horse.id) && linked.has(horse.id));
-            const otherHorses = horses.filter(horse => !own.has(horse.id) && !linked.has(horse.id));
-            select.replaceChildren(option('', 'Choose...'));
-            [...ownedHorses, ...linkedHorses].forEach(horse => select.append(option(horse.id,horse.name,true)));
+            const myHorses = horses.filter(horse => own.has(horse.id) || linked.has(horse.id));
+            const otherHorses = horses.filter(horse => !own.has(horse.id) && !linked.has(horse.id) && (!member() || horse.logbook));
+            const alphabetical = (a,b) => a.name.localeCompare(b.name, 'en', {sensitivity:'base'}) || a.id-b.id;
+            myHorses.sort(alphabetical);otherHorses.sort(alphabetical);
             const divider = () => {
                 const rule = document.createElement('hr');rule.setAttribute('aria-hidden','true');select.append(rule);
             };
-            if (member()) {
-                if ((ownedHorses.length || linkedHorses.length) && otherHorses.length) divider();
-            } else { divider();select.append(option(1,'Not Registered'));divider(); }
+            select.replaceChildren(option(1,'Not Registered'));
+            divider();
+            myHorses.forEach(horse => select.append(option(horse.id,horse.name,true)));
+            divider();
             otherHorses.forEach(horse => select.append(option(horse.id,horse.name,true)));
-            select.value = (!member() && String(preferred) === '1') || horses.some(horse => String(horse.id) === String(preferred)) ? String(preferred) : '';
+            select.value = Array.from(select.options).some(item => item.value === String(preferred)) ? String(preferred) : '1';
         }
-        document.getElementById('entryHorseHint').textContent = !pid ? 'Choose a rider first.' : (!canChoose ? (selectionOff ? 'Not Registered selected. Switch on to choose an eligible horse.' : 'No horse selection is required for this rider.') : 'Own and linked horses are listed first, followed by other horses with a valid logbook or recognition.');
+        document.getElementById('entryHorseHint').textContent = !pid ? 'Choose a rider first.' : (!canChoose ? 'No horse selection is required for this rider.' : 'Choose Not Registered, one of your horses, or another horse with a current logbook for the year of this ride.');
         rebuilding = true;select.dispatchEvent(new Event('change',{bubbles:true}));rebuilding = false;
     };
-    toggle.addEventListener('change', () => {
-        if (!toggle.checked) previousHorse = select.value;
-        build(toggle.checked ? previousHorse : '1');
-    });
     rider.addEventListener('change', () => { if (rider.value !== 'another') build(); });
     select.addEventListener('change', async () => {
         if (rebuilding || !eligible()) return;

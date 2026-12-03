@@ -22,7 +22,7 @@ const assert=require('node:assert/strict');
      if(scenario==='existing')result={status:'ready',person_id:790001};
      else if(body.includes('name="stage"\r\n\r\ndetails')) {
       detailsPosts++;result=detailsPosts===1?{status:'error',errors:{phone:'Phone number is required.',dob:'All riders must be at least 5 years old.'}}:{status:'ready',person_id:790001};
-     }else result={status:'details',email:'new@example.invalid'};
+     }else result={status:'details',email:''};
      return route.fulfill({contentType:'application/json',body:JSON.stringify(result)});
     }
     if(url.includes('/event.php'))return route.fulfill({contentType:'text/html',body:reads++===0?before:after});
@@ -46,7 +46,9 @@ const assert=require('node:assert/strict');
    assert.equal(await page.locator('#prefillHorse').inputValue(),'1');assert.equal(await page.locator('#contactPhone').inputValue(),'keep this phone');
    assert.equal(await rider.locator('option[value="790001"]').count(),1);assert.equal(page.url(),'http://entry.test/event.php?id=790001');
    scenario='new';await rider.selectOption('another');await page.waitForSelector('#entryPersonModal.show');
-   await page.locator('#entryPersonEmail').fill('new@example.invalid');await page.locator('#entryPersonSubmit').click();
+   assert.equal(await page.locator('#entryPersonEmail').inputValue(),'');
+   assert.equal(await page.locator('#entryPersonEmail').getAttribute('required'),null);
+   await page.locator('#entryPersonSubmit').click();
    await page.waitForFunction(()=>!document.getElementById('entryPersonDetails').hidden);
    await page.locator('#entryPerson_first_name').fill('New');await page.locator('#entryPerson_last_name').fill('Rider');
    await page.locator('#entryPersonSubmit').click();await page.waitForSelector('#entryPerson_phone.is-invalid');

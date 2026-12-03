@@ -341,14 +341,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
         if (!$canViewAdmin && $personId > 0 && !$selectedPersonHasActiveMembership && !$nonMemberEntriesOpenNow) {
             $alerts[] = ['type' => 'danger', 'message' => 'Non-member entries open on ' . $nonMemberEntryOpenDt->format('jS M Y \\a\\t H:i') . '. Choose a rider with active membership or return after that date.'];
         }
-        $memberHorseSelectionOff=$selectedPersonHasActiveMembership && ($_POST['horse_selection_mode']??'registered')==='not_registered';
-        if ($personId>0 && (!$selectedPersonCanChooseHorse || $memberHorseSelectionOff)) {
+        if ($personId>0 && !$selectedPersonCanChooseHorse) {
             $horseId=$notRegisteredHorse ? $notRegisteredHorseId : 0;
             $horseName=$horseId ? 'Not Registered' : '';
         } elseif ($selectedPersonCanChooseHorse) {
             $availableHorses=array_column($horseCatalogue['horses'],null,'id');
             $h=$availableHorses[$horseId]??null;
-            if ($horseId===$notRegisteredHorseId && $notRegisteredHorse && !$selectedPersonHasActiveMembership) $horseName='Not Registered';
+            if ($horseId===$notRegisteredHorseId && $notRegisteredHorse) $horseName='Not Registered';
             elseif (!$h) $horseId=0;
             else { $horseName=(string)$h['name'];$selectedHorseIsRecognised=true; }
         } else $horseId=0;
@@ -1011,19 +1010,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
 	                                                    <?php endif; ?>
 	                                                </div>
 	                                            </div>
-	                                            <div class="col-12 col-md-6">
+	                                            <div class="col-12 col-md-6" id="entryHorseSelection">
 	                                                <div class="d-flex align-items-center gap-2 mb-2">
                                                     <label class="form-label mb-0" for="prefillHorse">Horse <span class="text-danger" id="horseRequiredMark" hidden>*</span></label>
-                                                    <span id="horseSelectionToggleWrap" hidden>
-                                                        <span class="d-inline-flex align-items-center gap-2">
-                                                            <span class="form-check form-switch mb-0">
-                                                                <input class="form-check-input" type="checkbox" role="switch" id="horseSelectionToggle" checked aria-label="Select a registered horse" aria-controls="prefillHorse">
-                                                            </span>
-                                                            <em class="small text-muted">(Placeholder words go here)</em>
-                                                        </span>
-                                                    </span>
                                                 </div>
-                                                <input type="hidden" name="horse_selection_mode" id="horseSelectionMode" value="registered">
                                                 <select class="form-select" id="prefillHorse" name="prefill_horse" data-required="false" disabled>
                                                     <option value="">Choose a rider first...</option>
                                                 </select>

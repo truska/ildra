@@ -3,17 +3,17 @@ declare(strict_types=1);
 
 class EntryPersonEmailException extends RuntimeException {}
 
-/** Email-first rider reuse. No ownership transfers or contact-detail disclosure. */
+/** Rider details validation; an unknown email may be left blank. */
 function entryPersonErrors(array $data): array
 {
     $errors=[];
-    foreach (['first_name'=>'First name','last_name'=>'Surname','email'=>'Email address','phone'=>'Phone number','address'=>'Address','postcode'=>'Postcode','junior_or_senior'=>'Junior or Senior','emergency_contact_name'=>'Emergency contact name','emergency_contact_phone'=>'Emergency contact phone'] as $field=>$label) {
+    foreach (['first_name'=>'First name','last_name'=>'Surname','phone'=>'Phone number','address'=>'Address','postcode'=>'Postcode','junior_or_senior'=>'Junior or Senior','emergency_contact_name'=>'Emergency contact name','emergency_contact_phone'=>'Emergency contact phone'] as $field=>$label) {
         if (trim((string)($data[$field]??''))==='') $errors[$field]=$label.' is required.';
     }
     foreach (['first_name'=>120,'last_name'=>120,'email'=>255,'phone'=>60,'address'=>4000,'postcode'=>40,'emergency_contact_name'=>255,'emergency_contact_phone'=>60] as $field=>$length) {
         if (mb_strlen((string)($data[$field]??''))>$length) $errors[$field]='Please use no more than '.$length.' characters.';
     }
-    if (!filter_var(trim((string)($data['email']??'')),FILTER_VALIDATE_EMAIL)) $errors['email']='Enter a valid email address.';
+    if (trim((string)($data['email']??''))!=='' && !filter_var(trim((string)($data['email']??'')),FILTER_VALIDATE_EMAIL)) $errors['email']='Enter a valid email address.';
     if (!in_array($data['junior_or_senior']??'',['Junior','Senior'],true)) $errors['junior_or_senior']='Select Junior or Senior.';
     $dob=trim((string)($data['dob']??''));
     if ($dob!=='' && ($error=rider_birth_date_error($dob))) $errors['dob']=$error;
@@ -25,19 +25,24 @@ function entryResolvePerson(PDO $pdo, int $uid, string $email, ?array $details=n
 {
     $email=strtolower(trim($email));
     if ($uid<=0) throw new RuntimeException('Sign in before adding a rider.');
-    if (strlen($email)>255 || !filter_var($email,FILTER_VALIDATE_EMAIL)) return ['status'=>'error','errors'=>['email'=>'Enter a valid email address.']];
+    if (strlen($email)>255 || ($email!=='' && !filter_var($email,FILTER_VALIDATE_EMAIL))) return ['status'=>'error','errors'=>['email'=>'Enter a valid email address.']];
     // All schema preparation precedes the transaction; savePersonForUser performs DDL.
     ensureMembershipTables($pdo);ensureShareTables($pdo);
     $database=(string)$pdo->query('SELECT DATABASE()')->fetchColumn();
-    $lock='entry-person:'.substr(hash('sha256',$database.'|'.$email),0,50);
+    $lock='entry-person:'.substr(hash('sha256',$database.'|'.($email!==''?$email:'no-email:'.$uid)),0,50);
     $s=$pdo->prepare('SELECT GET_LOCK(?,5)');$s->execute([$lock]);
     if ((int)$s->fetchColumn()!==1) throw new RuntimeException('This rider is being updated. Please try again.');
     try {
         $pdo->beginTransaction();
-        $s=$pdo->prepare('SELECT id FROM users WHERE id=? AND is_archived=0 FOR UPDATE');$s->execute([$uid]);
-        if (!$s->fetchColumn()) throw new RuntimeException('Sign in to an active account before adding a rider.');
-        $s=$pdo->prepare('SELECT id,first_name,last_name,is_archived FROM users WHERE LOWER(TRIM(email))=? FOR UPDATE');$s->execute([$email]);$users=$s->fetchAll();
-        $s=$pdo->prepare('SELECT p.id,p.owner_user_id,p.is_archived,u.is_archived AS owner_archived,u.id AS owner_exists FROM people p LEFT JOIN users u ON u.id=p.owner_user_id WHERE LOWER(TRIM(p.email))=? FOR UPDATE');$s->execute([$email]);$people=$s->fetchAll();
+        $s=$pdo->prepare('SELECT id,email FROM users WHERE id=? AND is_archived=0 FOR UPDATE');$s->execute([$uid]);
+        $account=$s->fetch();
+        if (!$account) throw new RuntimeException('Sign in to an active account before adding a rider.');
+        $newOwned=$email==='' || $email===strtolower(trim((string)$account['email']));
+        $users=[];$people=[];
+        if (!$newOwned) {
+            $s=$pdo->prepare('SELECT id,first_name,last_name,is_archived FROM users WHERE LOWER(TRIM(email))=? FOR UPDATE');$s->execute([$email]);$users=$s->fetchAll();
+            $s=$pdo->prepare('SELECT p.id,p.owner_user_id,p.is_archived,u.is_archived AS owner_archived,u.id AS owner_exists FROM people p LEFT JOIN users u ON u.id=p.owner_user_id WHERE LOWER(TRIM(p.email))=? FOR UPDATE');$s->execute([$email]);$people=$s->fetchAll();
+        }
         if (count($people)>1 || count($users)>1) throw new EntryPersonEmailException('More than one record uses this email address. Please contact an administrator so the correct rider can be identified.');
         if (($users && !empty($users[0]['is_archived'])) || ($people && (!empty($people[0]['is_archived']) || !empty($people[0]['owner_archived']) || empty($people[0]['owner_exists'])))) throw new EntryPersonEmailException('This email belongs to an archived or unavailable record. Please contact an administrator.');
         if ($people) {
@@ -63,6 +68,15 @@ function entryResolvePerson(PDO $pdo, int $uid, string $email, ?array $details=n
             if ($errors) { $pdo->rollBack();return ['status'=>'error','errors'=>$errors]; }
             $owner=$uid;$dob=trim((string)($details['dob']??''));$classification=$details['junior_or_senior'];
             if ($dob!=='' && (new DateTimeImmutable($dob))->diff(new DateTimeImmutable(date('Y').'-01-01'))->y<18) $classification='Junior';
+            // Shared contact emails are not rider identities. Reuse only this owner's
+            // exact name/DOB match on retries, never another household's record.
+            if ($newOwned) {
+                $s=$pdo->prepare('SELECT id FROM people WHERE owner_user_id=? AND is_archived=0 AND LOWER(TRIM(first_name))=? AND LOWER(TRIM(last_name))=? AND dob <=> ? FOR UPDATE');
+                $s->execute([$uid,strtolower(trim($details['first_name'])),strtolower(trim($details['last_name'])),$dob?:null]);
+                $matches=$s->fetchAll(PDO::FETCH_COLUMN);
+                if (count($matches)>1) throw new RuntimeException('More than one of your riders has these details. Please select the correct rider from the list.');
+                if ($matches) { $pdo->commit();return ['status'=>'ready','person_id'=>(int)$matches[0]]; }
+            }
             $s=$pdo->prepare('INSERT INTO people(owner_user_id,first_name,last_name,email,phone,address,postcode,junior_or_senior,dob,emergency_contact_name,emergency_contact_phone,general_email_opt_in,ride_notice_opt_in,renewal_reminder_opt_in,is_archived) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,0,0,0)');
             $s->execute([$uid,trim($details['first_name']),trim($details['last_name']),$email,trim($details['phone']),trim($details['address']),trim($details['postcode']),$classification,$dob?:null,trim($details['emergency_contact_name']),trim($details['emergency_contact_phone'])]);$personId=(int)$pdo->lastInsertId();
         }
