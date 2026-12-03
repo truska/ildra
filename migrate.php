@@ -29,6 +29,10 @@ $canInvitationStart=$invitedUser && $invitedUser['role']==='user' && empty($invi
 $invitationState=$invitation?migrationState($pdo,(int)$invitation['user_id']):null;
 $allowInvitationClosure=$invitationState && empty($invitationState['started_at']) && empty($invitationState['completed_at']) && $invitationState['current_step']==='password';
 if($invitedUser)$closureProtected=!$canInvitationStart;
+// Protected invitations go straight to normal sign-in, then return to the setup form.
+if (($_SERVER['REQUEST_METHOD']??'GET')==='GET' && $invitation && !$currentUser && !$canInvitationStart) {
+    header('Location: /account',true,303);exit;
+}
 if (($_SERVER['REQUEST_METHOD']??'GET')==='POST') {
     try {
         $action=(string)($_POST['action']??'');
