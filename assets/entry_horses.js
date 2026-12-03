@@ -20,10 +20,15 @@
         const pid = Number(rider.value || 0);
         const canChoose = pid > 0 && eligible();
         // Keep canonical placeholder fields populated while hiding an unavailable choice.
-        document.getElementById('entryHorseSelection').hidden = pid > 0 && !eligible();
+        for (const id of ['entryHorseSelection','entryHorseSummaryRow']) {
+            const section = document.getElementById(id);
+            section.hidden = !canChoose;
+            section.classList.toggle('d-none', !canChoose);
+        }
+        select.hidden = !canChoose;
         const required = document.getElementById('horseRequiredMark');
         required.hidden = !canChoose;select.required = canChoose;select.dataset.required = canChoose ? 'true' : 'false';
-        select.disabled = !canChoose;error.classList.add('d-none');select.classList.remove('is-invalid');
+        select.disabled = !pid;error.classList.add('d-none');select.classList.remove('is-invalid');
         form.querySelector('[data-validation-for="prefill_horse"]')?.classList.add('d-none');
         if (!pid) select.replaceChildren(option('', 'Choose a rider first...'));
         else if (!canChoose) select.replaceChildren(option(1, 'Not Registered'));

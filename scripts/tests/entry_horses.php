@@ -55,6 +55,9 @@ foreach (['contact_phone','contact_postcode','contact_email','emergency_contact_
     $missing=$postEntry(810001,810003,'registered','PR',[],[$field=>'   ']);
     migrationCheck(!$missing['redirected'] && !$missing['basket'],'Missing entry contact accepted: '.$field);
 }
+$selected=$postEntry(810001,1,'registered','PR',[],['prefill_person'=>'810001','prefill_horse'=>'1','person_id'=>'','horse_id'=>'']);
+migrationCheck($selected['redirected'],'Visible rider/automatic horse rejected when hidden IDs were empty: '.json_encode($selected['alerts']));
+$item=end($selected['basket']);migrationCheck($item['metadata']['person_id']===810001 && $item['metadata']['horse_id']===1,'Selection fallback lost canonical rider/horse');
 $result=$postEntry(810001,810003);
 migrationCheck($result['redirected'],'Nonmember entry failed: '.json_encode($result['alerts']));
 $item=end($result['basket']);migrationCheck($item['metadata']['contact_postcode']==='BT1 1AA','Entry postcode not normalized');migrationCheck($item['metadata']['horse_id']===1 && $item['metadata']['horse_name']==='Not Registered','Nonmember forged horse accepted');

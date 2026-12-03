@@ -5,7 +5,7 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('assert/s
   await p.route('**/*',r=>{const u=r.request().url();
    if(u.includes('bootstrap.min.css'))return r.fulfill({contentType:'text/css',body:fs.readFileSync('/tmp/ildra-bootstrap-5.3.2.min.css')});
    if(u.includes('bootstrap.bundle.min.js'))return r.fulfill({contentType:'application/javascript',body:fs.readFileSync('/tmp/ildra-bootstrap-5.3.2.bundle.min.js')});
-   for(const name of ['entry_person','entry_horses'])if(u.endsWith(`/assets/${name}.js`))return r.fulfill({contentType:'application/javascript',body:fs.readFileSync(`assets/${name}.js`)});
+   for(const name of ['entry_person','entry_horses'])if(u.split('?')[0].endsWith(`/assets/${name}.js`))return r.fulfill({contentType:'application/javascript',body:fs.readFileSync(`assets/${name}.js`)});
    if(u.includes('/event.php'))return r.fulfill({contentType:'text/html',body:fs.readFileSync(dir+'/entry-duplicates.html')});return r.abort();
   });
   await p.goto('http://entry.test/event.php?id=790001');const notice=p.locator('#entryDuplicateNotice');

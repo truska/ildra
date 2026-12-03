@@ -239,3 +239,30 @@ enforces the existing competitive-class horse qualification rules.
 Temporary-table POST tests and desktop/mobile browser checks cover direct
 placeholder selection, group order, alphabetical sorting, omitted recognition-only
 other horses, automatic linking, removed toggle and nonmember visibility.
+
+## Fully hide automatic horse fields — 3 December 2026
+
+Automatic Not Registered now hides the horse input, enclosing label/help/error
+content and Horse summary row with both `hidden` and Bootstrap `d-none`. These
+start hidden in HTML and appear only when the selected rider can choose a horse.
+The automatic select stays enabled but hidden, with its required flag cleared;
+canonical hidden horse ID/name and server enforcement still retain Not Registered.
+Switching to an eligible rider restores the selector and summary. Desktop/mobile
+fixtures verify each hidden element, retained values and restoration; isolated
+POST tests retain the existing entry and qualification checks.
+
+## Resolve rider and horse selections on submission — 3 December 2026
+
+A reproduced entry rejection occurred when the rider select had a value but its
+JavaScript-maintained hidden ID was empty. The controller now resolves IDs from
+the submitted rider/horse selects, with hidden IDs as a compatibility fallback
+when the selects are absent. Canonical rider access and horse eligibility checks
+still apply. Riders without a horse choice always receive the existing active
+Not Registered horse (ID 1) on the server, regardless of missing submitted horse
+values. The horse script URL includes its file modification version to avoid
+cached toggle-era code running against the new form markup.
+
+A temporary-table regression reproduces the original failure and now accepts
+that same selected-rider/automatic-horse submission with the canonical IDs.
+Desktop/mobile fixtures verify hidden fields, script loading and entry submission
+without real bookings, emails or cancellations.

@@ -313,8 +313,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
         $emergencyContactPhone = trim((string)($_POST['emergency_contact_phone'] ?? ''));
         $accompanyingAdult = trim((string)($_POST['accompanying_adult'] ?? ''));
         $horseName = trim((string)($_POST['horse_name'] ?? ''));
-        $personId = (int)($_POST['person_id'] ?? 0);
-        $horseId = (int)($_POST['horse_id'] ?? 0);
+        $personId = (int)($_POST['prefill_person'] ?? $_POST['person_id'] ?? 0);
+        $horseId = (int)($_POST['prefill_horse'] ?? $_POST['horse_id'] ?? 0);
         $componentSelections = $_POST['component'] ?? [];
         $selectedPersonIsJunior = false;
         $selectedPersonHasActiveMembership = false;
@@ -1010,7 +1010,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
 	                                                    <?php endif; ?>
 	                                                </div>
 	                                            </div>
-	                                            <div class="col-12 col-md-6" id="entryHorseSelection">
+	                                            <div class="col-12 col-md-6 d-none" id="entryHorseSelection" hidden>
 	                                                <div class="d-flex align-items-center gap-2 mb-2">
                                                     <label class="form-label mb-0" for="prefillHorse">Horse <span class="text-danger" id="horseRequiredMark" hidden>*</span></label>
                                                 </div>
@@ -1025,7 +1025,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
 	                                        </div>
 	                                        <div class="rounded-3 bg-light border p-3 mt-3" id="entrySelectionSummary" aria-live="polite">
 	                                            <div><span class="text-muted">Rider:</span> <strong id="selectedRiderSummary">Not selected</strong></div>
-	                                            <div><span class="text-muted">Horse:</span> <strong id="selectedHorseSummary">Not selected</strong></div>
+	                                            <div id="entryHorseSummaryRow" class="d-none" hidden><span class="text-muted">Horse:</span> <strong id="selectedHorseSummary">Not selected</strong></div>
 	                                        </div>
 	                                    </div>
 	                                <?php endif; ?>
@@ -1780,7 +1780,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
         }
     </script>
 <script src="<?php echo h($basePath); ?>/assets/entry_person.js"></script>
-<script src="<?php echo h($basePath); ?>/assets/entry_horses.js"></script>
+<script src="<?php echo h($basePath); ?>/assets/entry_horses.js?v=<?php echo (int)filemtime(__DIR__.'/assets/entry_horses.js'); ?>"></script>
 </body>
 
 </html>

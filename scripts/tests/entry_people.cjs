@@ -14,8 +14,8 @@ const assert=require('node:assert/strict');
     const request=route.request(),url=request.url();
     if(url.includes('bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js'))return route.fulfill({contentType:'application/javascript',body:bootstrap,headers:{'Access-Control-Allow-Origin':'*'}});
     if(url.includes('bootstrap@5.3.2/dist/css/bootstrap.min.css'))return route.fulfill({contentType:'text/css',body:css,headers:{'Access-Control-Allow-Origin':'*'}});
-    if(url.endsWith('/assets/entry_horses.js'))return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('assets/entry_horses.js')});
-    if(url.endsWith('/assets/entry_person.js'))return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('assets/entry_person.js')});
+    if(url.split('?')[0].endsWith('/assets/entry_horses.js'))return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('assets/entry_horses.js')});
+    if(url.split('?')[0].endsWith('/assets/entry_person.js'))return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('assets/entry_person.js')});
     if(url.includes('/entry_person.php')) {
      posts++;const body=request.postData()||'';assert.match(body,/name="csrf"/);
      let result;

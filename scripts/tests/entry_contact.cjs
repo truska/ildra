@@ -9,7 +9,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('nod
    const url=route.request().url();
    if(url.includes('bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js'))return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('/tmp/ildra-bootstrap-5.3.2.bundle.min.js')});
    if(url.includes('bootstrap@5.3.2/dist/css/bootstrap.min.css'))return route.fulfill({contentType:'text/css',body:fs.readFileSync('/tmp/ildra-bootstrap-5.3.2.min.css')});
-   for(const name of ['entry_person','entry_horses','postcodes'])if(url.endsWith(`/assets/${name}.js`))return route.fulfill({contentType:'application/javascript',body:fs.readFileSync(`assets/${name}.js`)});
+   for(const name of ['entry_person','entry_horses','postcodes'])if(url.split('?')[0].endsWith(`/assets/${name}.js`))return route.fulfill({contentType:'application/javascript',body:fs.readFileSync(`assets/${name}.js`)});
    if(url.includes('/event.php'))return route.fulfill({contentType:'text/html',body:html});return route.abort();
   });
   await page.goto('http://entry.test/event.php?id=790001');
