@@ -427,6 +427,15 @@ function hydrate_booking_item(array $item): array
     return $item;
 }
 
+/** Ride end_time is a start-window limit; retain shortcuts through the final event day. */
+function event_entry_shortcut_is_current(array $event, ?DateTimeImmutable $now = null): bool
+{
+    $finalDate = trim((string)($event['end_date'] ?? '')) ?: trim((string)($event['event_date'] ?? ''));
+    $now = ($now ?? new DateTimeImmutable('now', new DateTimeZone('Europe/London')))
+        ->setTimezone(new DateTimeZone('Europe/London'));
+    return $finalDate !== '' && $finalDate >= $now->format('Y-m-d');
+}
+
 /** Event IDs with active entries manageable under the Purchases ownership rules. */
 function manageable_entry_event_ids(?PDO $pdo, ?array $user): array
 {

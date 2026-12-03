@@ -30,7 +30,7 @@ if (!$pages) {
 }
 $navTree = buildNavTree($pages);
 $isLoggedIn = !empty($currentUser);
-$canManageEventEntries = $event && isset(manageable_entry_event_ids($pdo, $currentUser ?? null)[$eventId]);
+$canManageEventEntries = $event && event_entry_shortcut_is_current($event) && isset(manageable_entry_event_ids($pdo, $currentUser ?? null)[$eventId]);
 $canViewAdmin = roleCanAccessAdmin((string)($currentUser['role'] ?? ''));
 $canEditPublicEvent = in_array(strtolower((string)($currentUser['role'] ?? '')), ['developer', 'superadmin', 'admin'], true);
 $basketCount = count($basket);
@@ -877,7 +877,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
             <div class="row mb-3">
                 <div class="col-12 d-flex flex-wrap align-items-center gap-2" aria-label="Classes offered and email contact">
                     <?php foreach ($classesList as $className): ?><span class="meta-chip ride-class-pill"><?php echo h($className); ?></span><?php endforeach; ?>
-                    <?php if ($canManageEventEntries): ?><a class="btn btn-sm btn-secondary rounded-pill ms-auto" href="<?php echo h($basePath . '/bookings?event_id=' . $eventId . '#managed-entries'); ?>">Manage</a><?php endif; ?>
+                    <?php if ($canManageEventEntries): ?><a class="btn btn-sm btn-danger rounded-pill ms-auto" href="<?php echo h($basePath . '/bookings?event_id=' . $eventId . '#managed-entries'); ?>">Cancel an Entry</a><?php endif; ?>
                     <?php if ($eventContactEmail !== ''): ?><a class="btn btn-sm btn-outline-success rounded-pill event-contact-button <?php echo $canManageEventEntries ? '' : 'ms-auto'; ?>" href="mailto:<?php echo h($eventContactEmail); ?>?subject=<?php echo h(rawurlencode('Inquiry Reference ' . (string)$event['title'])); ?>" aria-label="Contact us about <?php echo h((string)$event['title']); ?>"><i class="fa-solid fa-envelope me-1" aria-hidden="true"></i>Contact Us</a><?php endif; ?>
                 </div>
             </div>

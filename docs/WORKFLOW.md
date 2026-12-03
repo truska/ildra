@@ -1191,3 +1191,17 @@ folder, schema or stored image changes are needed.
 Validation: changed PHP syntax and whitespace checks plus isolated source-selection
 fixtures cover own/section/global precedence, empty batches, draft and unrelated
 sections, unchanged home selection and legacy fallback.
+
+## Cancellation shortcut wording — 3 December 2026
+
+Calendar and event-page Manage shortcuts now read Cancel an Entry and use solid
+red buttons. Ownership filtering and their matching Purchases destination stay
+the same. Shortcuts hide after the final event date (end_date, falling back to
+event_date), using UK calendar time. Ride end_time describes the starting window,
+so it is not treated as the finish time. Bookings item cancellation buttons now
+read Cancel this Entry and are also solid red. Confirmation and financial actions
+retain their existing handlers and checks.
+
+Validation: changed PHP syntax and whitespace checks; isolated current/past/future,
+multi-day and UK daylight-saving visibility checks; actual shortcut and booking
+button rendering. No cancellations, refunds, emails or database writes performed.

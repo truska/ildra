@@ -446,8 +446,8 @@ if ($pdo) {
                                                         <a class="btn btn-outline-success btn-sm" href="<?php echo h($entryLink); ?>">View Details</a>
                                                     <?php endif; ?>
                                                     <?php if ($isCancelableItem && !$cancelBlocked): ?>
-                                                        <button class="btn btn-outline-danger btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#<?php echo h($itemCancelModalId); ?>">
-                                                            Cancel
+                                                        <button class="btn btn-danger btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#<?php echo h($itemCancelModalId); ?>">
+                                                            Cancel this Entry
                                                         </button>
                                                     <?php endif; ?>
                                                 </div>
