@@ -83,4 +83,15 @@ foreach ([[],[890001=>'Text only'],[890001=>'   ',890002=>'Response']] as $respo
 }
 $result=$postEntry(810001,1,'registered','PR',[],['component_value'=>[890001=>'Response',890002=>'Long response']]);
 migrationCheck($result['redirected'],'Complete free-text responses rejected: '.json_encode($result['alerts']));
+// Free required product consents post component[], just like question consents.
+$pdo->exec("INSERT INTO entry_components(id,name,type,input_kind,price,is_required,is_active) VALUES (890003,'Fixture insurance acceptance','product','checkbox',0,1,1)");
+$pdo->prepare('UPDATE entry_components SET allowed_event_type_ids=? WHERE id=890003')->execute([json_encode([$rideType])]);
+$pdo->exec("INSERT INTO event_entry_components(event_id,component_id,is_enabled) VALUES (790001,890003,1)");
+$textResponses=[890001=>'Response',890002=>'Long response'];
+$unchecked=$postEntry(810001,1,'registered','PR',[],['component_value'=>$textResponses]);
+migrationCheck(!$unchecked['redirected'] && !$unchecked['basket'],'Unchecked insurance consent accepted');
+$checked=$postEntry(810001,1,'registered','PR',[],['component_value'=>$textResponses,'component'=>[890003=>'1']]);
+migrationCheck($checked['redirected'],'Checked insurance consent rejected: '.json_encode($checked['alerts']));
+$item=end($checked['basket']);$insurance=array_values(array_filter($item['metadata']['components'],fn($c)=>$c['id']===890003));
+migrationCheck(count($insurance)===1 && (float)$item['metadata']['components_total']===0.0,'Insurance consent not retained or added a fee');
 echo "PASS: horse catalogue grouping, membership/recognition eligibility, event-year logbooks, automatic idempotent linking, unchanged ownership, minimal data and revoked/expired/archived guards. Temporary tables only.\n";

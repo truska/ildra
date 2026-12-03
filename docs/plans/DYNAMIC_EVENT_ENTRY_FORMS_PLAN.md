@@ -266,3 +266,17 @@ A temporary-table regression reproduces the original failure and now accepts
 that same selected-rider/automatic-horse submission with the canonical IDs.
 Desktop/mobile fixtures verify hidden fields, script loading and entry submission
 without real bookings, emails or cancellations.
+
+## Insurance consent submission correction — 3 December 2026
+
+Required no-cost checkbox components post acceptance in `component[id]`. The
+server previously checked `component_select[id]` for product-type components,
+rejecting checked insurance configured as a free product. Required consent now
+reads the same acceptance field for both products and questions. Unchecked
+consent remains mandatory; paid add-on selection and pricing are unchanged.
+Accepted consent is retained in entry component metadata without adding a fee.
+
+A temporary-table regression reproduced the checked-checkbox rejection before
+this correction. Server checks now cover unchecked rejection, checked acceptance,
+metadata retention and no extra charge. Desktop/mobile fixtures also check
+unchecked blocking and checked submission. No real entry or email is created.

@@ -31,6 +31,11 @@ const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('nod
   await page.locator('#emergencyContactPhone').fill('new-emergency-phone');
   await page.locator('#component_890001').fill('Fixture response');
   await page.locator('#component_890002').fill('Fixture long response');
+  await page.locator('#submitEntry').click();
+  assert.deepEqual(await page.evaluate(()=>window.submits),[]);
+  assert.equal(await page.locator('#saveEmergencyContactModal').isVisible(),false);
+  assert.equal(await page.locator('#component_select_890003').evaluate(el=>el.classList.contains('is-invalid')),true);
+  await page.locator('#component_select_890003').check();
   if(answer==='complete')await page.evaluate(()=>{peopleData.find(p=>Number(p.id)===700002).contact_missing.emergency_contact_phone=false;});
   await page.locator('#submitEntry').click();
   if(answer==='complete') {

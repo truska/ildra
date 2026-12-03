@@ -456,6 +456,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                     : ($inputKind === 'quantity'
                         ? $quantity > 0
                         : ($isProduct ? isset($componentSelectFlags[$compId]) : ($inputKind === 'checkbox' ? $rawValue !== '' : $rawValue !== ''))));
+                // Required no-cost consent checkboxes post component[], regardless of product/question type.
+                if ($isRequiredConsent) $selectedFlag = !empty($componentSelections[$compId]);
                 if ($isRequiredConsent && !$selectedFlag) {
                     $alerts[] = ['type' => 'danger', 'message' => 'Please accept ' . h($component['name'] ?? 'the required option') . ' to continue.'];
                     break;
