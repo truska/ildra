@@ -572,8 +572,10 @@ Eligible personal invitation links now open the combined password, password
 confirmation and login-details form immediately, skipping the initial Continue
 choice page. Opening the link only displays fields; the CSRF-protected form
 submission accepts the invitation and saves setup through the existing helpers.
-Protected accounts still require normal sign-in first; wrong-account and
-impersonation checks remain. Validation errors keep the setup form available.
+Protected accounts also open this form directly, as explicitly requested.
+Their valid single-use invitation authorizes the setup submission without a prior
+password/authenticator login. Wrong-account and impersonation checks remain;
+protected-account closure remains blocked. Validation errors keep the setup form available.
 The skipped welcome/closure choices are not shown on this direct form.
 
 Verification: the temporary-table migration regression suite and synthetic

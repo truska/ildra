@@ -188,7 +188,7 @@ function migrationInspectInvitation(PDO $pdo, string $token, bool $lock=false): 
     return $row;
 }
 
-/** Invitation proof signs ordinary users into the gated setup only, on a CSRF-protected POST. */
+/** Invitation proof signs invited users into the gated setup only, on a CSRF-protected POST. */
 function migrationAcceptInvitation(PDO $pdo, string $token, int $uid): void
 {
     if(!empty($_SESSION['act_as_original_user']))throw new RuntimeException('Exit impersonation before opening an invitation.');
@@ -200,7 +200,6 @@ function migrationAcceptInvitation(PDO $pdo, string $token, int $uid): void
         $row=migrationInspectInvitation($pdo,$token,true);
         if(!$row || (int)$row['user_id']!==$uid)throw new RuntimeException('This invitation is invalid, expired or belongs to another account.');
         $user=migrationRecipient($pdo,$uid);
-        if(($user['role']!=='user' || !empty($user['is_protected'])) && $sessionUid!==$uid)throw new RuntimeException('Sign in normally to this protected account before continuing.');
         $state=migrationState($pdo,$uid,true);
         if(!$state || $state['current_step']==='declined' || !empty($state['completed_at']))throw new RuntimeException('Account setup is unavailable or already complete.');
         $pdo->prepare('UPDATE migration_invitations SET used_at=NOW() WHERE id=?')->execute([(int)$row['id']]);

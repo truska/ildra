@@ -95,7 +95,9 @@ migrationSendPilot($pdo,1,$transport);
 $_SESSION['act_as_original_user']=['id'=>2];migrationReject(fn()=>migrationAcceptInvitation($pdo,$token,2),'Impersonation accepted');unset($_SESSION['act_as_original_user']);
 migrationReject(fn()=>migrationAcceptInvitation($pdo,$token,3),'Wrong account accepted');
 migrationReject(fn()=>migrationSavePassword($pdo,2,['new_password'=>'fixture replacement password','confirm_password'=>'fixture replacement password']),'Password allowed before invitation acceptance');
+unset($_SESSION['user'],$_SESSION['auth_credential']);
 migrationAcceptInvitation($pdo,$token,2);
+migrationCheck((int)$_SESSION['user']['id']===2,'Protected invitation required a prior login');
 migrationReject(fn()=>migrationAcceptInvitation($pdo,$token,2),'Token replay accepted');
 migrationCheck(migrationPending(migrationState($pdo,2)),'Continue did not start flow');
 // An unused resend and ordinary login/recovery links must die when the password changes.
