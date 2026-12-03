@@ -32,12 +32,19 @@ if($invitedUser)$closureProtected=!$canInvitationStart;
 if (($_SERVER['REQUEST_METHOD']??'GET')==='POST') {
     try {
         $action=(string)($_POST['action']??'');
-        if ((!$currentUser && !in_array($action,['accept','close_account'],true)) || !empty($_SESSION['act_as_original_user'])) throw new RuntimeException('Open your personal invitation or sign in to your own account before continuing.');
+        if ((!$currentUser && !in_array($action,['accept','invitation_account','close_account'],true)) || !empty($_SESSION['act_as_original_user'])) throw new RuntimeException('Open your personal invitation or sign in to your own account before continuing.');
         $invitedUid=$invitation?(int)$invitation['user_id']:$uid;
         if ($action==='close_account') {
             migrationDecline($pdo,$invitedUid,$token,!empty($_POST['closure_confirmed']),(int)($_POST['copy_revision']??0));
             $_SESSION['migration_account_closed']=true;
             header('Location: /migrate.php',true,303);exit;
+        } elseif ($action==='invitation_account') {
+            migrationAcceptInvitation($pdo,$token,$invitedUid);
+            $uid=$invitedUid;
+            $currentUser=$_SESSION['user'];
+            $invitation=null;
+            $errors=migrationSaveAccount($pdo,$uid,$_POST);
+            if (!$errors) { header('Location: /account',true,303);exit; }
         } elseif ($action==='accept') {
             migrationAcceptInvitation($pdo,$token,$invitedUid);unset($_SESSION['migration_invite']);
         } elseif (in_array($action,['account','password','user'],true)) {
@@ -59,7 +66,16 @@ if (!empty($state['completed_at'])) { header('Location: /account',true,303);exit
 $siteSettings=$siteSettingsBootstrap;$basePath='';
 $step=migrationPending($state)?$state['current_step']:null;
 if($invitation && $currentUser && (int)$invitation['user_id']!==$uid){$step=null;$state=null;}
+// Display the setup fields without accepting the invitation on GET (including email scanners).
+$invitationSetup=$invitation && !$step && !$closureComplete
+    && empty($_SESSION['act_as_original_user'])
+    && (!$currentUser ? $canInvitationStart : (int)$invitation['user_id']===$uid)
+    && $invitationState && empty($invitationState['completed_at'])
+    && $invitationState['current_step']!=='declined';
 $values=[];
+if ($invitationSetup) {
+    $values=$invitedUser;
+}
 if (in_array($step,['password','user'],true)) {
     $s=$pdo->prepare('SELECT * FROM users WHERE id=?');$s->execute([$uid]);$values=$s->fetch()?:[];
 }

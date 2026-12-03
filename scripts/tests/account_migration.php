@@ -234,6 +234,7 @@ if (isset($argv[1]) && is_dir($argv[1]) && str_starts_with(realpath($argv[1]),'/
             $invitation=['user_id'=>4,'email'=>'ordinary@example.invalid'];$canInvitationStart=true;
             if($fixtureStep==='anonymous-welcome'){$currentUser=null;$uid=0;}
         }
+        $invitationSetup=$fixtureStep==='anonymous-welcome';
         $state=['completed_at'=>in_array($fixtureStep,['complete','complete-basket'],true)?'2026-11-17 12:00:00':null,'person_id'=>123];
         $values=$user;$errors=[];
         $_SESSION['basket']=$fixtureStep==='complete-basket'?[['booking_type'=>'horse_logbook','horse_id'=>400,'price'=>'7.50']]:[];

@@ -565,3 +565,17 @@ Verification: `php scripts/tests/migration_recipient_roles.php` covers all role
 names, archived/mismatched/missing-Person rejection, privileged sign-in and
 unchanged organiser links using temporary tables. The existing migration suite
 now sets its own synthetic redirect rather than relying on current site settings.
+
+## Direct email setup form — 3 December 2026
+
+Eligible personal invitation links now open the combined password, password
+confirmation and login-details form immediately, skipping the initial Continue
+choice page. Opening the link only displays fields; the CSRF-protected form
+submission accepts the invitation and saves setup through the existing helpers.
+Protected accounts still require normal sign-in first; wrong-account and
+impersonation checks remain. Validation errors keep the setup form available.
+The skipped welcome/closure choices are not shown on this direct form.
+
+Verification: the temporary-table migration regression suite and synthetic
+browser fixtures cover invitation safety and the direct form. No real passwords,
+accounts or outgoing emails are changed by those checks.

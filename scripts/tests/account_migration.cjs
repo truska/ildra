@@ -78,9 +78,10 @@ const assert = require('node:assert/strict');
             if(step==='anonymous-welcome') {
                 assert.equal(await page.getByRole('button',{name:'Continue',exact:true}).count(),1);
                 assert.equal(await page.getByRole('link',{name:'Sign in',exact:true}).count(),0);
-                await page.getByRole('button',{name:'Close My Account',exact:true}).click();
-                assert.equal(await page.locator('#migration-close[open]').count(),1);
-                assert.equal(await page.locator('#migration-close input[name=closure_confirmed]').count(),1);
+                assert.equal(await page.locator('input[type=password]').count(),2);
+                assert.equal(await page.locator('input[name=action]').inputValue(),'invitation_account');
+                assert.equal(await page.locator('input[name=first_name]').count(),1);
+                assert.equal(await page.locator('#migration-close').count(),0);
             }
             if(step==='other-account-welcome') {
                 assert.match(await page.locator('main').textContent(),/different account/);

@@ -1,18 +1,19 @@
 <?php require_once __DIR__.'/../onboarding_copy.php';
 $allowInvitationClosure=$allowInvitationClosure??true;
-$showMigrationChoice=!empty($invitation) && ((!empty($currentUser) && (int)$invitation['user_id']===(int)($uid??0)) || (empty($currentUser) && !empty($canInvitationStart))) && empty($_SESSION['act_as_original_user']) && !$step && empty($state['completed_at']);
+$invitationSetup=$invitationSetup??false;
+$showMigrationChoice=!$invitationSetup && !empty($invitation) && ((!empty($currentUser) && (int)$invitation['user_id']===(int)($uid??0)) || (empty($currentUser) && !empty($canInvitationStart))) && empty($_SESSION['act_as_original_user']) && !$step && empty($state['completed_at']);
  ?>
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Complete your account setup | <?= h($siteSettings['hero_title']??'ILDRA') ?></title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer"><?php require __DIR__.'/back_navigation_styles.php'; ?><style>body{background:#f7f8f1;color:#0c2a12}.setup-panel{max-width:850px;background:#fff;border-radius:18px;padding:2rem;margin:2rem auto;box-shadow:0 18px 48px #0001}.setup-progress{display:flex;flex-wrap:wrap;gap:.6rem;list-style:none;padding:0}.setup-progress li{padding:.35rem .8rem;border-radius:2rem;background:#eef3eb}.setup-progress [aria-current=step]{background:#146118;color:#fff}</style></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Complete your account setup | ILDRA</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer"><?php require __DIR__.'/back_navigation_styles.php'; ?><style>body{background:#f7f8f1;color:#0c2a12}.setup-panel{max-width:850px;background:#fff;border-radius:18px;padding:2rem;margin:2rem auto;box-shadow:0 18px 48px #0001}.setup-progress{display:flex;flex-wrap:wrap;gap:.6rem;list-style:none;padding:0}.setup-progress li{padding:.35rem .8rem;border-radius:2rem;background:#eef3eb}.setup-progress [aria-current=step]{background:#146118;color:#fff}</style></head><body>
 <main class="container"><div class="setup-panel">
-    <div class="small text-muted mb-2"><?= h($siteSettings['hero_title']??'ILDRA') ?></div><h1 class="h3"><?= h($siteSettings['onboarding_heading']??'Complete your account setup') ?></h1>
+    <div class="small text-muted mb-2">ILDRA</div><h1 class="h3"><?= h($siteSettings['onboarding_heading']??'Complete your account setup') ?></h1>
     <?php if(!empty($successMessage)): ?><div class="alert alert-success" role="status"><?= h($successMessage) ?></div><?php endif; ?>
     <?php if($general): ?><div class="alert alert-danger" role="alert"><?= h($general) ?></div><?php endif; ?>
     <?php if(!empty($closureComplete)): ?>
         <h2 class="h4">Your account is closed</h2><p>Your login and imported person record have been archived. You have been signed out and will not continue through migration.</p><a class="btn btn-outline-secondary" href="/">Close</a>
     <?php elseif(!empty($state['completed_at'])): ?>
         <h2 class="h4">All done</h2><?= onboardingCopyHtml('thanks', $siteSettings) ?><div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="/account">Close</a><?php if(!empty($_SESSION['basket'])): ?><a class="btn btn-success" href="/checkout">Checkout your basket</a><?php endif; ?></div>
-    <?php elseif($step): ?>
-        <form method="post" action="/migrate.php" novalidate><?= csrf_input() ?><input type="hidden" name="action" value="account"><div class="row mt-4">
+    <?php elseif($step || $invitationSetup): ?>
+        <form method="post" action="/migrate.php" novalidate><?= csrf_input() ?><input type="hidden" name="action" value="<?= $invitationSetup?'invitation_account':'account' ?>"><div class="row mt-4">
             <h2 class="h4">Password and user settings</h2><div class="col-12"><?= onboardingCopyHtml('password', $siteSettings) ?></div>
             <?php migrationField('new_password','New password',[],$errors,'password');migrationField('confirm_password','Confirm new password',[],$errors,'password'); ?>
             <div class="col-12"><?= onboardingCopyHtml('user', $siteSettings) ?></div>
