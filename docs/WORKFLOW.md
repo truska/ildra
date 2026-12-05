@@ -1205,3 +1205,17 @@ retain their existing handlers and checks.
 Validation: changed PHP syntax and whitespace checks; isolated current/past/future,
 multi-day and UK daylight-saving visibility checks; actual shortcut and booking
 button rendering. No cancellations, refunds, emails or database writes performed.
+
+## Awards archives — 5 December 2026
+
+The main Awards CMS list and its drag-sort save exclude archived awards. Hidden
+(unpublished) awards remain in the main list. Admin → Archives has an Awards tab
+appended after Horses, using the existing Archives access and CSRF checks.
+Restore as Draft clears the archive flag and publication flag while retaining
+images, display order and all winner history. Permanently Delete requires typing exactly `DELETE`, checked in the confirmation
+modal and on the server. It removes the archived award and its winner history
+in one transaction; Library images and uploaded image files are retained. Public awards continue to exclude archived and unpublished records.
+
+Verification: `php scripts/tests/award_archives.php` uses an isolated in-memory
+database to check list separation, restoration, invalid/repeated actions and
+retained image/order/winners. No application records are changed by the test.

@@ -214,3 +214,48 @@ function manageArchivedAnnouncement(PDO $pdo, int $id, string $action, array &$a
         return false;
     }
 }
+
+/** Restore only archived awards; retain their images, order and winner history. */
+function restoreArchivedAward(PDO $pdo, int $id, string $action, array &$alerts): bool
+{
+    if ($action !== 'restore_award' || $id <= 0) {
+        $alerts[] = ['type'=>'danger', 'message'=>'Invalid award archive action.'];
+        return false;
+    }
+    try {
+        $stmt = $pdo->prepare('UPDATE award_catalog SET is_archived=0, is_published=0 WHERE id=:id AND is_archived=1');
+        $stmt->execute([':id'=>$id]);
+        if (!$stmt->rowCount()) {
+            $alerts[] = ['type'=>'danger', 'message'=>'This archived award could not be found. It may already have been restored.'];
+            return false;
+        }
+        return true;
+    } catch (Throwable $e) {
+        $alerts[] = ['type'=>'danger', 'message'=>'Could not restore the award. Please try again.'];
+        return false;
+    }
+}
+
+/** Permanent deletion is restricted to archived awards and exact typed consent. */
+function purgeArchivedAward(PDO $pdo, int $id, string $confirmation, array &$alerts): bool
+{
+    if ($confirmation !== 'DELETE' || $id <= 0) {
+        $alerts[] = ['type'=>'danger', 'message'=>'Type DELETE in capital letters to confirm permanent deletion. Nothing was deleted.'];
+        return false;
+    }
+    try {
+        $pdo->beginTransaction();
+        $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $stmt = $pdo->prepare('SELECT id FROM award_catalog WHERE id=? AND is_archived=1'.$lock);
+        $stmt->execute([$id]);
+        if ($stmt->fetchColumn() === false) throw new RuntimeException('This archived award could not be found. Nothing was deleted.');
+        $pdo->prepare('DELETE FROM award_winners WHERE award_id=?')->execute([$id]);
+        $pdo->prepare('DELETE FROM award_catalog WHERE id=? AND is_archived=1')->execute([$id]);
+        $pdo->commit();
+        return true;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        $alerts[] = ['type'=>'danger', 'message'=>$e instanceof PDOException ? 'Could not delete the award. Nothing was deleted.' : $e->getMessage()];
+        return false;
+    }
+}

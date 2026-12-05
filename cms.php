@@ -6661,12 +6661,13 @@ function ensureAwardsTables(?PDO $pdo): void
     ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
 }
 
-function fetchAwards(?PDO $pdo, bool $webOnly = false): array
+function fetchAwards(?PDO $pdo, bool $webOnly = false, bool $includeArchived = true): array
 {
     if (!$pdo) return [];
     ensureAwardsTables($pdo);
     $sql = 'SELECT * FROM award_catalog';
     if ($webOnly) $sql .= ' WHERE is_published=1 AND is_archived=0';
+    elseif (!$includeArchived) $sql .= ' WHERE is_archived=0';
     $sql .= ' ORDER BY display_order ASC, name ASC';
     return $pdo->query($sql)->fetchAll() ?: [];
 }
