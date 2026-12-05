@@ -33,25 +33,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !admin_handle_record_image_
         if (!hash_equals($csrf, (string)($_POST['csrf'] ?? ''))) {
             $_SESSION['flash_alerts'] = [['type'=>'danger','message'=>'Your session token expired. Please try again.']];
         } else {
-            $orderedIds=array_values(array_map('intval',(array)($_POST['item_order']??[])));$expectedIds=array_map(static fn(array $item):int=>(int)$item['id'],fetchAdvertising($pdo));$validIds=$orderedIds;sort($validIds);sort($expectedIds);
+            $orderedIds=array_values(array_map('intval',(array)($_POST['item_order']??[])));$expectedIds=array_map(static fn(array $item):int=>(int)$item['id'],fetchAdvertising($pdo, false, false));$validIds=$orderedIds;sort($validIds);sort($expectedIds);
             if(count($orderedIds)!==count(array_unique($orderedIds))||$validIds!==$expectedIds)$_SESSION['flash_alerts']=[['type'=>'danger','message'=>'The advertising list changed before the new order was saved. Please try again.']];
             else try{$pdo->beginTransaction();$update=$pdo->prepare('UPDATE advertising SET display_order=:display_order WHERE id=:id');foreach($orderedIds as$index=>$itemId)$update->execute([':display_order'=>($index+1)*10,':id'=>$itemId]);$pdo->commit();$_SESSION['flash_success']='Advertising order saved.';}catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();$_SESSION['flash_alerts']=[['type'=>'danger','message'=>'Could not save the advertising order.']];}
         }
         header('Location: advertising.php');exit;
     }
-    if ($action === 'delete') {
-        $stmt = $pdo->prepare('DELETE FROM advertising WHERE id = :id LIMIT 1');
-        $stmt->execute([':id' => $id]);
-        $_SESSION['flash_success'] = 'Advertising item deleted.';
-        header('Location: advertising.php');
-        exit;
-    }
-    if ($action === 'archive') {
-        $stmt = $pdo->prepare('UPDATE advertising SET archived = 1, show_on_web = 0, updated_at = NOW() WHERE id = :id LIMIT 1');
-        $stmt->execute([':id' => $id]);
-        $_SESSION['flash_success'] = 'Advertising item archived.';
-        header('Location: advertising.php');
-        exit;
+    if (in_array($action, ['archive','delete'], true)) {
+        if (archiveContentItem($pdo, 'advertising', $id, (string)($_POST['delete_confirmation']??''), $alerts)) $_SESSION['flash_success']='Item archived.';
+        else $_SESSION['flash_alerts']=$alerts;
+        header('Location: advertising.php'); exit;
     }
 
     $name = trim((string)($_POST['name'] ?? ''));
@@ -131,11 +122,11 @@ if ($isEditor):
         'title'=>['label'=>'Title','sortable'=>true,'filter'=>'text','placeholder'=>'Search title','form'=>$filterForm],
         'target'=>['label'=>'Target','filter'=>'select','options'=>['_self'=>'Same window','_blank'=>'New tab'],'form'=>$filterForm,'value'=>static fn(array $row):string=>(string)($row['link_target']??'_blank')],
         'schedule'=>['label'=>'Schedule','filter'=>'text','placeholder'=>'DD/MM/YYYY','form'=>$filterForm,'value'=>static fn(array $row):string=>trim(admin_display_date($row['start_date']??null,'').' '.admin_display_date($row['finish_date']??null,''))],
-        'status'=>['label'=>'Status','filter'=>'select','options'=>['visible'=>'Visible','hidden'=>'Hidden','archived'=>'Archived'],'form'=>$filterForm,'value'=>static fn(array $row):string=>!empty($row['archived'])?'archived':(!empty($row['show_on_web'])?'visible':'hidden')],
+        'status'=>['label'=>'Status','filter'=>'select','options'=>['visible'=>'Visible','hidden'=>'Hidden'],'form'=>$filterForm,'value'=>static fn(array $row):string=>!empty($row['archived'])?'archived':(!empty($row['show_on_web'])?'visible':'hidden')],
         'order'=>['label'=>'Order','field'=>'display_order','sortable'=>true,'filter'=>'text','compare'=>'number','placeholder'=>'Order','form'=>$filterForm],
         'actions'=>['label'=>'Actions'],
     ];
-    $allItems=fetchAdvertising($pdo);$table=admin_table_prepare($allItems,$tableColumns,'order');$items=$table['rows'];$filters=$table['filters'];$sortKey=$table['sort_key'];$sortDir=$table['sort_dir'];$hasFilters=count(array_filter($filters,static fn(string $value):bool=>$value!==''))>0;$canReorder=!$hasFilters&&$sortKey==='order'&&$sortDir==='asc'&&count($items)===count($allItems);
+    $allItems=fetchAdvertising($pdo, false, false);$table=admin_table_prepare($allItems,$tableColumns,'order');$items=$table['rows'];$filters=$table['filters'];$sortKey=$table['sort_key'];$sortDir=$table['sort_dir'];$hasFilters=count(array_filter($filters,static fn(string $value):bool=>$value!==''))>0;$canReorder=!$hasFilters&&$sortKey==='order'&&$sortDir==='asc'&&count($items)===count($allItems);
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
     <div><div class="small text-muted">Manage scheduled promotions shown beside standard pages.</div><h5 class="mb-0">Advertising</h5></div>
@@ -157,7 +148,7 @@ if ($isEditor):
         <td class="small"><?php echo h(admin_display_date($item['start_date'], 'Now')); ?> – <?php echo h(admin_display_date($item['finish_date'], 'No end date')); ?></td>
         <td><?php echo !empty($item['archived']) ? '<span class="badge bg-secondary">Archived</span>' : (!empty($item['show_on_web']) ? '<span class="badge bg-success">Visible</span>' : '<span class="badge bg-light text-dark border">Hidden</span>'); ?></td>
         <td><?php echo (int)$item['display_order']; ?></td>
-        <td class="text-end"><div class="d-flex justify-content-end gap-1"><a class="btn btn-sm btn-outline-secondary" href="advertising.php?edit=<?php echo (int)$item['id']; ?>">Edit</a><?php if (empty($item['archived'])): ?><form method="post"><input type="hidden" name="action" value="archive"><input type="hidden" name="id" value="<?php echo (int)$item['id']; ?>"><button class="btn btn-sm btn-outline-warning">Archive</button></form><?php endif; ?><form method="post" data-confirm-message="Permanently delete this advertising item?" data-confirm-style="danger"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?php echo (int)$item['id']; ?>"><button class="btn btn-sm btn-outline-danger">Delete</button></form></div></td>
+        <td class="text-end"><div class="d-flex justify-content-end gap-1"><a class="btn btn-sm btn-outline-secondary" href="advertising.php?edit=<?php echo (int)$item['id']; ?>">Edit</a><?php if (empty($item['archived'])): ?><form method="post" data-confirm-message="Archive this item?" data-confirm-button="Archive" data-confirm-style="danger" data-confirm-require-text="DELETE"><?php echo csrf_input(); ?><input type="hidden" name="action" value="archive"><input type="hidden" name="id" value="<?php echo (int)$item['id']; ?>"><button class="btn btn-sm btn-outline-warning">Archive</button></form><?php endif; ?></div></td>
     </tr><?php endforeach; ?><?php if (!$items): ?><tr><td colspan="9" class="text-muted">No matching advertising items.</td></tr><?php endif; ?></tbody>
 </table></div></div>
 <?php echo admin_table_pagination($table); ?>

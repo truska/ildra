@@ -149,7 +149,7 @@ if ($isMenuOverview) {
 }
 foreach ($pageElements as &$pageElement) {
     if (($pageElement['content_type'] ?? 'rich_text') !== 'faqs') continue;
-    $faqs = fetchFaqs($pdo);
+    $faqs = fetchFaqs($pdo, true);
     ob_start();
     ?>
     <hr class="my-4">

@@ -14,7 +14,7 @@ $isLoggedIn = !empty($currentUser);
 $canViewAdmin = roleCanAccessAdmin((string)($currentUser['role'] ?? ''));
 $report = $event ? fetchRideReportByEvent($pdo, $eventId, !$canViewAdmin) : null;
 
-if (!$event || !$report || (strtolower((string)($event['status'] ?? '')) !== 'published' && !$canViewAdmin)) {
+if (!$event || !$report || !empty($report['is_archived']) || (strtolower((string)($event['status'] ?? '')) !== 'published' && !$canViewAdmin)) {
     $event = null;
     $report = null;
     http_response_code(404);

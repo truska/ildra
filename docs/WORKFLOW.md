@@ -1219,3 +1219,34 @@ in one transaction; Library images and uploaded image files are retained. Public
 Verification: `php scripts/tests/award_archives.php` uses an isolated in-memory
 database to check list separation, restoration, invalid/repeated actions and
 retained image/order/winners. No application records are changed by the test.
+
+## General Content archive consistency — 5 December 2026
+
+Reviewed News/Ride Reports, Announcements, Document & Image Library,
+Advertising, Awards, Pages and FAQs. Pages, Announcements and Awards already
+exclude archived records and have Archives tabs. Advertising and Library main
+lists now exclude archived records (including Advertising reorder validation).
+News/Ride Reports and FAQs now have additive `is_archived` flags; their previous
+main-list Delete actions archive instead. Main-list archive actions require
+exact typed `DELETE`, validated on the server, and retain content and images.
+
+Admin → Archives appends News & Ride Reports, Document & Image Library,
+Advertising and FAQs after existing tabs. These tabs offer Restore; News,
+Advertising, Library and FAQs restore unpublished/unavailable. FAQs now have
+a Published checkbox and list status/filter; new FAQs start as drafts. Existing
+FAQs retain their published status when the additive column is first created.
+Public FAQ queries exclude both archived and unpublished records. These new
+tabs do not offer permanent deletion. Existing archive types retain their
+established controls. Library files remain on disk and existing embedded/shared
+image links continue working; archiving removes Library records from the main
+list and selectors rather than deleting assets used by content.
+
+News public lists, direct article pages and public ride-report lookups exclude
+archived reports. The ride-report page also excludes archived reports for admin
+preview. Library row action forms are separate from the GET filter form.
+
+Schema setup adds News/FAQ flags automatically before use; equivalent SQL (including the FAQ publication flag) is in
+`migrations/2026-12-05-content-archives.sql` (run only for absent columns).
+`php scripts/tests/content_archives.php` verifies actual list queries, exact
+confirmation, restore state, archive templates, escaping and public exclusion
+using an in-memory database. No application content is changed during testing.

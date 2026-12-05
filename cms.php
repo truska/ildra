@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/postcodes.php';
+require_once __DIR__.'/content_archives.php';
 require_once __DIR__ . '/event_archives.php';
 require_once __DIR__ . '/venue_archives.php';
 require_once __DIR__ . '/entry_hub_access.php';
@@ -2076,7 +2077,7 @@ function ensureAdvertisingTable(?PDO $pdo): void
     }
 }
 
-function fetchAdvertising(?PDO $pdo, bool $webOnly = false): array
+function fetchAdvertising(?PDO $pdo, bool $webOnly = false, bool $includeArchived = true): array
 {
     if (!$pdo) return [];
     ensureAdvertisingTable($pdo);
@@ -2086,6 +2087,7 @@ function fetchAdvertising(?PDO $pdo, bool $webOnly = false): array
                   AND (start_date IS NULL OR start_date <= CURDATE())
                   AND (finish_date IS NULL OR finish_date >= CURDATE())";
     }
+    if (!$webOnly && !$includeArchived) $sql .= ' WHERE archived=0';
     $sql .= ' ORDER BY display_order ASC, name ASC, id ASC';
     return $pdo->query($sql)->fetchAll() ?: [];
 }
@@ -2130,12 +2132,13 @@ function ensureAssetLibraryTable(?PDO $pdo): void
     ");
 }
 
-function fetchAssetLibrary(?PDO $pdo, bool $selectorOnly = false): array
+function fetchAssetLibrary(?PDO $pdo, bool $selectorOnly = false, bool $includeArchived = true): array
 {
     if (!$pdo) return [];
     ensureAssetLibraryTable($pdo);
     $sql = 'SELECT * FROM asset_library';
     if ($selectorOnly) $sql .= ' WHERE show_in_selectors = 1 AND archived = 0';
+    elseif (!$includeArchived) $sql .= ' WHERE archived=0';
     $sql .= ' ORDER BY display_order ASC, name ASC, id ASC';
     return $pdo->query($sql)->fetchAll() ?: [];
 }
@@ -2223,6 +2226,7 @@ function ensureNewsTables(?PDO $pdo): void
         INDEX idx_news_published (is_published, published_at),
         UNIQUE KEY uniq_ride_report_event (event_id, article_type)
     ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+    ensureContentArchiveColumn($pdo, 'news');
     if (!table_column_exists($pdo, 'news_articles', 'article_type')) {
         $pdo->exec("ALTER TABLE news_articles ADD COLUMN article_type VARCHAR(30) NOT NULL DEFAULT 'news' AFTER id");
     }
@@ -2263,7 +2267,7 @@ function ensureNewsTables(?PDO $pdo): void
     ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
 }
 
-function fetchNewsArticles(?PDO $pdo, bool $publishedOnly = false, bool $useRideDates = false): array
+function fetchNewsArticles(?PDO $pdo, bool $publishedOnly = false, bool $useRideDates = false, bool $includeArchived = false): array
 {
     if (!$pdo) return [];
     ensureNewsTables($pdo);
@@ -2275,8 +2279,9 @@ function fetchNewsArticles(?PDO $pdo, bool $publishedOnly = false, bool $useRide
     if ($useRideDates) $sql .= ' LEFT JOIN events e ON e.id=n.event_id';
     if ($publishedOnly) {
         ensureEventArchiveColumn($pdo);
-        $sql .= " WHERE is_published=1 AND (published_at IS NULL OR published_at<=NOW()) AND NOT EXISTS (SELECT 1 FROM events ae WHERE ae.id=n.event_id AND ae.archive_state<>'active')";
+        $sql .= " WHERE n.is_archived=0 AND is_published=1 AND (published_at IS NULL OR published_at<=NOW()) AND NOT EXISTS (SELECT 1 FROM events ae WHERE ae.id=n.event_id AND ae.archive_state<>'active')";
     }
+    if (!$publishedOnly && !$includeArchived) $sql .= ' WHERE n.is_archived=0';
     $sql .= $useRideDates
         ? ' ORDER BY listing_date DESC,n.id DESC'
         : ' ORDER BY COALESCE(n.published_at,n.created_at) DESC,n.id DESC';
@@ -2305,7 +2310,7 @@ function fetchRideReportByEvent(?PDO $pdo, int $eventId, bool $publishedOnly = t
     if ($publishedOnly && eventIsArchived($pdo, $eventId)) return null;
     ensureNewsTables($pdo);
     $sql = "SELECT * FROM news_articles WHERE event_id=:event_id AND article_type='ride_report'";
-    if ($publishedOnly) $sql .= ' AND is_published=1 AND (published_at IS NULL OR published_at<=NOW())';
+    if ($publishedOnly) $sql .= ' AND is_archived=0 AND is_published=1 AND (published_at IS NULL OR published_at<=NOW())';
     $sql .= ' ORDER BY id DESC LIMIT 1';
     $stmt = $pdo->prepare($sql);
     $stmt->execute([':event_id' => $eventId]);
@@ -6457,14 +6462,15 @@ function defaultFaqs(): array
     ];
 }
 
-function fetchFaqs(?PDO $pdo): array
+function fetchFaqs(?PDO $pdo, bool $publishedOnly = false): array
 {
     if (!$pdo) {
         return defaultFaqs();
     }
 
     try {
-        $stmt = $pdo->query("SELECT * FROM faqs ORDER BY display_order ASC, id DESC");
+        ensureContentArchiveColumn($pdo, 'faqs');
+        $stmt = $pdo->query("SELECT * FROM faqs WHERE is_archived=0" . ($publishedOnly ? " AND is_published=1" : "") . " ORDER BY display_order ASC, id DESC");
         return $stmt->fetchAll();
     } catch (PDOException $e) {
         return defaultFaqs();
@@ -6514,12 +6520,14 @@ function saveFaq(?PDO $pdo, array $data, array &$alerts): bool
             )
         ");
 
+        ensureContentArchiveColumn($pdo, 'faqs');
         if ($faqId > 0) {
             $stmt = $pdo->prepare("
                 UPDATE faqs SET
                     question = :question,
                     answer = :answer,
                     display_order = :display_order,
+                    is_published = :is_published,
                     updated_at = NOW()
                 WHERE id = :id
             ");
@@ -6527,17 +6535,19 @@ function saveFaq(?PDO $pdo, array $data, array &$alerts): bool
                 ':question' => $question,
                 ':answer' => $answer,
                 ':display_order' => $displayOrder,
+                ':is_published' => !empty($data['is_published']) ? 1 : 0,
                 ':id' => $faqId,
             ]);
         } else {
             $stmt = $pdo->prepare("
-                INSERT INTO faqs (question, answer, display_order, created_at, updated_at)
-                VALUES (:question, :answer, :display_order, NOW(), NOW())
+                INSERT INTO faqs (question, answer, display_order, is_published, created_at, updated_at)
+                VALUES (:question, :answer, :display_order, :is_published, NOW(), NOW())
             ");
             $stmt->execute([
                 ':question' => $question,
                 ':answer' => $answer,
                 ':display_order' => $displayOrder,
+                ':is_published' => !empty($data['is_published']) ? 1 : 0,
             ]);
         }
         return true;

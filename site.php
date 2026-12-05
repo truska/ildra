@@ -12,7 +12,7 @@ if (!$pages) {
     $pages = defaultPages(); // ensure nav and anchors exist even if DB empty
 }
 $events = fetchEvents($pdo, true);
-$faqs = fetchFaqs($pdo);
+$faqs = fetchFaqs($pdo, true);
 $advertising = fetchAdvertising($pdo, true);
 $navTree = buildNavTree($pages);
 $homePage = null;

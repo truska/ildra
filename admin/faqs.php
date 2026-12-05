@@ -39,10 +39,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $alerts[] = ['type' => 'danger', 'message' => 'Could not save the FAQ order.'];
             }
         }
-    } elseif ($action === 'delete_faq') {
+    } elseif (in_array($action, ['archive_faq','delete_faq'], true)) {
         $faqId = (int)($_POST['faq_id'] ?? 0);
-        if ($faqId > 0 && deleteFaq($pdo, $faqId, $alerts)) {
-            $successMessage = 'FAQ deleted.';
+        if ($faqId > 0 && archiveContentItem($pdo, 'faqs', $faqId, (string)($_POST['delete_confirmation']??''), $alerts)) {
+            $successMessage = 'FAQ archived.';
         }
     }
     if ($alerts) {
@@ -66,6 +66,7 @@ $tableColumns = [
             $needle
         ) !== false,
     ],
+    'published' => ['label'=>'Published','filter'=>'select','sortable'=>true,'options'=>['1'=>'Yes','0'=>'No'],'form'=>$filterForm,'value'=>static fn(array $faq):string=>!empty($faq['is_published'])?'1':'0'],
     'order' => [
         'label' => 'Order', 'field' => 'display_order', 'sortable' => true,
         'filter' => 'text', 'compare' => 'number', 'form' => $filterForm,
@@ -128,22 +129,23 @@ admin_layout_start('FAQs', 'faqs');
                     <tr data-faq-id="<?php echo (int)$faq['id']; ?>">
                         <td class="d-none d-md-table-cell faq-drag-column"><button class="faq-drag-handle" type="button" disabled aria-label="Move <?php echo h($faq['question']); ?>"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></button></td>
                         <td><?php echo h($faq['question']); ?></td>
+                        <td><?php echo !empty($faq['is_published']) ? 'Yes' : 'No'; ?></td>
                         <td><?php echo h((string)($faq['display_order'] ?? 0)); ?></td>
                         <td class="text-end">
                             <a class="btn btn-sm btn-outline-success" href="faq_edit.php?id=<?php echo (int)$faq['id']; ?>">Edit</a>
                             <?php if ($isAdmin): ?>
-                                <form method="POST" class="d-inline" data-confirm-message="Delete this FAQ?" data-confirm-style="danger">
+                                <form method="POST" class="d-inline" data-confirm-message="Archive this FAQ? It will leave the main list and public display." data-confirm-style="danger" data-confirm-button="Archive" data-confirm-require-text="DELETE">
                                     <input type="hidden" name="csrf" value="<?php echo h($csrf); ?>">
-                                    <input type="hidden" name="action" value="delete_faq">
+                                    <input type="hidden" name="action" value="archive_faq">
                                     <input type="hidden" name="faq_id" value="<?php echo (int)$faq['id']; ?>">
-                                    <button class="btn btn-sm btn-outline-danger">Delete</button>
+                                    <button class="btn btn-sm btn-outline-danger">Archive</button>
                                 </form>
                             <?php endif; ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>
                 <?php if (!$faqs): ?>
-                    <tr><td colspan="4" class="text-muted">No FAQs yet.</td></tr>
+                    <tr><td colspan="5" class="text-muted">No FAQs yet.</td></tr>
                 <?php endif; ?>
             </tbody>
         </table>
