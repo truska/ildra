@@ -846,33 +846,37 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                     ?>
                     <div class="event-overview-bar" aria-label="Event summary">
                         <div class="row g-3">
-                            <div class="col-12 col-md-3">
+                            <div class="col-12 col-md">
                                 <div class="event-overview-label"><?php echo $isRideEvent ? 'Ride Name' : 'Event Name'; ?></div>
                                 <strong><?php echo h($event['title']); ?></strong>
                             </div>
-                            <div class="col-12 col-md-3">
+                            <div class="col-12 col-md">
                                 <div class="event-overview-label">Venue</div>
                                 <strong><?php echo h($overviewVenue); ?><?php echo $overviewPostcode !== '' ? ' · ' . h($overviewPostcode) : ''; ?></strong>
                             </div>
-                            <div class="col-12 <?php echo $isRideEvent ? 'col-md-3' : 'col-md-2'; ?>">
+                            <div class="col-12 col-md">
                                 <div class="event-overview-label">Date</div>
                                 <strong><?php echo h($overviewDate); ?></strong>
                             </div>
                             <?php if ($isRideEvent): ?>
-                            <div class="col-12 col-md-3">
+                            <div class="col-12 col-md">
                                 <div class="event-overview-label">Start Times Between</div>
                                 <strong><?php echo $startTime !== '' ? h(date('g:i A', strtotime((string)$startTime))) : 'TBC'; ?> - <?php echo $endTime !== '' ? h(date('g:i A', strtotime((string)$endTime))) : 'TBC'; ?></strong>
                             </div>
                             <?php else: ?>
-                            <div class="col-6 col-md-2">
+                            <div class="col-6 col-md">
                                 <div class="event-overview-label">Start Time</div>
                                 <strong><?php echo $startTime !== '' ? h(substr((string)$startTime,0,5)) : 'TBC'; ?></strong>
                             </div>
-                            <div class="col-6 col-md-2">
+                            <div class="col-6 col-md">
                                 <div class="event-overview-label"><?php echo $isRideEvent ? 'Last Ride Out' : 'End Time'; ?></div>
                                 <strong><?php echo $endTime !== '' ? h(substr((string)$endTime,0,5)) : 'TBC'; ?></strong>
                             </div>
                             <?php endif; ?>
+                            <div class="col-12 col-md">
+                                <div class="event-overview-label">Entries close</div>
+                                <strong><?php echo $entryCloseDt ? h($entryCloseDt->format('jS M Y \a\t H:i')) : 'TBC'; ?></strong>
+                            </div>
                         </div>
                     </div>
                     <?php if ($classesList || $eventContactEmail !== '' || $canManageEventEntries): ?>
