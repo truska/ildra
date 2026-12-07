@@ -632,14 +632,12 @@ if (!$renderPage) {
                 <?php if (!$isMenuOverview && $pageImages && $pageImageBatch): ?>
                 <div class="col-lg-4">
                     <div class="card-soft p-3 page-gallery" data-page-gallery>
-                        <?php $mainImage=$pageImages[0]; ?>
-                        <button type="button" class="page-gallery-main<?php echo empty($mainImage['lightbox_enabled']) ? ' no-lightbox' : ''; ?>" data-lightbox-enabled="<?php echo !empty($mainImage['lightbox_enabled']) ? '1' : '0'; ?>" data-lightbox-src="<?php echo h(mediaBatchImageUrl($pageImageBatch,$mainImage,'original')); ?>" aria-label="<?php echo !empty($mainImage['lightbox_enabled']) ? 'Enlarge image' : 'Page image'; ?>">
-                            <img src="<?php echo h(mediaBatchImageUrl($pageImageBatch,$mainImage,'md')); ?>" alt="<?php echo h($mainImage['alt_text'] ?: $mainImage['title'] ?: $renderPage['title']); ?>" title="<?php echo h($mainImage['title'] ?: ''); ?>">
-                        </button>
-                        <div class="page-gallery-caption"><?php echo h($mainImage['caption'] ?: ''); ?></div>
-                        <?php if(count($pageImages)>1): ?><div class="page-gallery-thumbs">
-                            <?php foreach($pageImages as $index=>$image): ?><button type="button" class="page-gallery-thumb <?php echo $index===0?'active':''; ?>" data-md="<?php echo h(mediaBatchImageUrl($pageImageBatch,$image,'md')); ?>" data-full="<?php echo h(mediaBatchImageUrl($pageImageBatch,$image,'original')); ?>" data-lightbox-enabled="<?php echo !empty($image['lightbox_enabled']) ? '1' : '0'; ?>" data-alt="<?php echo h($image['alt_text'] ?: $image['title'] ?: $renderPage['title']); ?>" data-title="<?php echo h($image['title'] ?: ''); ?>" data-caption="<?php echo h($image['caption'] ?: ''); ?>"><img src="<?php echo h(mediaBatchImageUrl($pageImageBatch,$image,'xs')); ?>" alt=""></button><?php endforeach; ?>
-                        </div><?php endif; ?>
+                        <?php
+                        $galleryImages = $pageImages;
+                        $galleryBatch = $pageImageBatch;
+                        $galleryTitle = $renderPage['title'];
+                        include __DIR__ . '/views/page_gallery.php';
+                        ?>
                     </div>
                 </div>
                 <?php endif; ?>
@@ -704,7 +702,18 @@ if (!$renderPage) {
                         <a class="page-editor-section-tool" href="<?php echo h($basePath); ?>/admin/page_elements.php?page_id=<?php echo (int)$renderPage['id']; ?>&amp;edit=<?php echo (int)$element['id']; ?>" target="_blank" rel="noopener" title="Edit this content section" aria-label="Edit this content section"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></a>
                     <?php endif; ?>
                     <div class="row g-0 align-items-start justify-content-center">
-                        <?php if($hasElementImages): ?><div class="col-lg-4 <?php echo $side==='right'?'order-lg-2':''; ?>"><div class="p-3 page-gallery" data-page-gallery><?php $mainImage=$elementImages[0]; ?><button type="button" class="page-gallery-main" data-lightbox-src="<?php echo h(mediaBatchImageUrl($elementBatch,$mainImage,'original')); ?>"><img src="<?php echo h(mediaBatchImageUrl($elementBatch,$mainImage,'md')); ?>" alt="<?php echo h($mainImage['alt_text']?:$mainImage['title']?:$element['heading']); ?>"></button><div class="page-gallery-caption"><?php echo h($mainImage['caption']?:''); ?></div><?php if(count($elementImages)>1): ?><div class="page-gallery-thumbs"><?php foreach($elementImages as$i=>$image): ?><button type="button" class="page-gallery-thumb <?php echo $i===0?'active':''; ?>" data-md="<?php echo h(mediaBatchImageUrl($elementBatch,$image,'md')); ?>" data-full="<?php echo h(mediaBatchImageUrl($elementBatch,$image,'original')); ?>" data-alt="<?php echo h($image['alt_text']?:$image['title']?:$element['heading']); ?>" data-title="<?php echo h($image['title']?:''); ?>" data-caption="<?php echo h($image['caption']?:''); ?>"><img src="<?php echo h(mediaBatchImageUrl($elementBatch,$image,'xs')); ?>" alt=""></button><?php endforeach; ?></div><?php endif; ?></div></div><?php endif; ?>
+                        <?php if($hasElementImages): ?>
+                        <div class="col-lg-4 <?php echo $side==='right'?'order-lg-2':''; ?>">
+                            <div class="p-3 page-gallery" data-page-gallery>
+                                <?php
+                                $galleryImages = $elementImages;
+                                $galleryBatch = $elementBatch;
+                                $galleryTitle = $element['heading'];
+                                include __DIR__ . '/views/page_gallery.php';
+                                ?>
+                            </div>
+                        </div>
+                        <?php endif; ?>
                         <div class="<?php echo $hasElementImages?'col-lg-6':'col-lg-10'; ?> <?php echo $side==='right'?'order-lg-1':''; ?> element-text"><?php if(!empty($element['heading'])): ?><h2 class="h3 mb-3"><?php echo h($element['heading']); ?></h2><?php endif; ?><div class="page-body"><?php echo (string)$element['body_html']; ?></div></div>
                     </div>
                 </section>
@@ -727,7 +736,7 @@ if (!$renderPage) {
         const galleries=Array.from(document.querySelectorAll('[data-page-gallery]')), box=document.getElementById('page-lightbox');
         if(!galleries.length||!box)return;
         const boxImg=box.querySelector('img'),boxCaption=box.querySelector('.page-lightbox-caption');let active=null;
-        galleries.forEach(gallery=>{const main=gallery.querySelector('.page-gallery-main'),mainImg=main.querySelector('img'),caption=gallery.querySelector('.page-gallery-caption'),thumbs=Array.from(gallery.querySelectorAll('.page-gallery-thumb'));const state={gallery,main,mainImg,caption,thumbs,current:0};state.select=index=>{if(!thumbs.length)return;state.current=(index+thumbs.length)%thumbs.length;const thumb=thumbs[state.current];thumbs.forEach(x=>x.classList.remove('active'));thumb.classList.add('active');mainImg.src=thumb.dataset.md;mainImg.alt=thumb.dataset.alt||'';main.dataset.lightboxSrc=thumb.dataset.full;main.dataset.lightboxEnabled=thumb.dataset.lightboxEnabled||'1';main.classList.toggle('no-lightbox',main.dataset.lightboxEnabled==='0');caption.textContent=thumb.dataset.caption||'';if(box.classList.contains('open')){if(main.dataset.lightboxEnabled==='0'){close();return;}boxImg.src=thumb.dataset.full;boxImg.alt=thumb.dataset.alt||'';boxCaption.textContent=thumb.dataset.caption||'';}};thumbs.forEach((thumb,index)=>thumb.addEventListener('click',()=>state.select(index)));main.addEventListener('click',()=>{if(main.dataset.lightboxEnabled==='0')return;active=state;box.querySelectorAll('.page-lightbox-nav').forEach(button=>button.hidden=thumbs.length<2);boxImg.src=main.dataset.lightboxSrc;boxImg.alt=mainImg.alt;boxCaption.textContent=caption.textContent;box.classList.add('open');document.body.style.overflow='hidden';});});
+        galleries.forEach(gallery=>{const main=gallery.querySelector('.page-gallery-main'),mainImg=main.querySelector('img'),caption=gallery.querySelector('.page-gallery-caption'),thumbs=Array.from(gallery.querySelectorAll('.page-gallery-thumb'));const state={gallery,main,mainImg,caption,thumbs,current:0};state.select=index=>{if(!thumbs.length)return;state.current=(index+thumbs.length)%thumbs.length;const thumb=thumbs[state.current];thumbs.forEach(x=>x.classList.remove('active'));thumb.classList.add('active');mainImg.src=thumb.dataset.md;mainImg.alt=thumb.dataset.alt||'';main.dataset.lightboxSrc=thumb.dataset.full;main.dataset.lightboxEnabled=thumb.dataset.lightboxEnabled||'1';main.classList.toggle('no-lightbox',main.dataset.lightboxEnabled==='0');main.disabled=main.dataset.lightboxEnabled==='0';main.setAttribute('aria-label',main.disabled?'Page image':'Enlarge image');mainImg.title=thumb.dataset.title||'';caption.textContent=thumb.dataset.caption||'';if(box.classList.contains('open')){if(main.dataset.lightboxEnabled==='0'){close();return;}boxImg.src=thumb.dataset.full;boxImg.alt=thumb.dataset.alt||'';boxCaption.textContent=thumb.dataset.caption||'';}};thumbs.forEach((thumb,index)=>thumb.addEventListener('click',()=>state.select(index)));main.addEventListener('click',()=>{if(main.dataset.lightboxEnabled==='0')return;active=state;box.querySelectorAll('.page-lightbox-nav').forEach(button=>button.hidden=thumbs.length<2);boxImg.src=main.dataset.lightboxSrc;boxImg.alt=mainImg.alt;boxCaption.textContent=caption.textContent;box.classList.add('open');document.body.style.overflow='hidden';});});
         function close(){box.classList.remove('open');boxImg.src='';boxCaption.textContent='';document.body.style.overflow='';}
         box.querySelector('.page-lightbox-close').addEventListener('click',close);box.querySelector('.page-lightbox-prev').addEventListener('click',()=>{if(active)active.select(active.current-1);});box.querySelector('.page-lightbox-next').addEventListener('click',()=>{if(active)active.select(active.current+1);});
         box.addEventListener('click',e=>{if(e.target===box)close();});document.addEventListener('keydown',e=>{if(!box.classList.contains('open'))return;if(e.key==='Escape')close();if(e.key==='ArrowLeft'&&active)active.select(active.current-1);if(e.key==='ArrowRight'&&active)active.select(active.current+1);});
