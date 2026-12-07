@@ -735,6 +735,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
         .event-summary-copy { overflow-wrap:anywhere; }
         .event-summary-copy img { max-width:100%; height:auto; }
         .event-gallery-main { display:flex; width:100%; margin:0 0 1rem; justify-content:center; border:0; padding:0; background:none; cursor:zoom-in; }
+        .event-gallery-main.no-lightbox { cursor:default; }
         .event-gallery-main img { display:block; width:100%; max-width:100%; height:auto; max-height:600px; object-fit:contain; border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,.12); }
         .event-gallery-caption { margin:0 0 1rem; color:var(--muted); font-size:.9rem; text-align:center; }
         .event-lightbox { position:fixed; inset:0; z-index:4000; display:none; place-items:center; padding:2rem; background:rgba(0,0,0,.9); }
@@ -899,7 +900,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                         </div>
                         <div class="col-12 col-lg-4 event-summary-image">
                             <?php if ($eventImage && $eventImageBatch): ?>
-                                <button type="button" class="event-gallery-main" data-event-gallery data-lightbox-src="<?php echo h(mediaBatchImageUrl($eventImageBatch, $eventImage, 'lg')); ?>" aria-label="Enlarge event image"><img src="<?php echo h(mediaBatchImageUrl($eventImageBatch, $eventImage, 'lg')); ?>" alt="<?php echo h((string)($eventImage['alt_text'] ?: $eventImage['title'] ?: $event['title'])); ?>"></button>
+                                <?php $eventLightboxEnabled = !array_key_exists('lightbox_enabled', $eventImage) || !empty($eventImage['lightbox_enabled']); ?>
+                                <?php if ($eventLightboxEnabled): ?>
+                                <button type="button" class="event-gallery-main" data-event-gallery data-lightbox-src="<?php echo h(mediaBatchImageUrl($eventImageBatch, $eventImage, 'original')); ?>" aria-label="Enlarge event image">
+                                <?php else: ?>
+                                <div class="event-gallery-main no-lightbox">
+                                <?php endif; ?>
+                                    <img src="<?php echo h(mediaBatchImageUrl($eventImageBatch, $eventImage, 'lg')); ?>" alt="<?php echo h((string)($eventImage['alt_text'] ?: $eventImage['title'] ?: $event['title'])); ?>">
+                                <?php if ($eventLightboxEnabled): ?></button><?php else: ?></div><?php endif; ?>
                                 <?php if (!empty($eventImage['caption'])): ?><div class="event-gallery-caption"><?php echo h((string)$eventImage['caption']); ?></div><?php endif; ?>
                             <?php else: ?>
                                 <?php echo mediaPlaceholderHtml($basePath); ?>
