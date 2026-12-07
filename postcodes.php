@@ -35,5 +35,13 @@ function postcode_response_assets(string $html): string
 
 function shared_form_response(string $html): string
 {
-    return postcode_response_assets(csrf_protect_forms($html));
+    $html = postcode_response_assets(csrf_protect_forms($html));
+    if (str_contains($html, 'data-address-lookup') && !str_contains($html, 'data-address-lookup-asset') && stripos($html, '</body>') !== false) {
+        $base = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? '/index.php'), '/');
+        if (str_ends_with($base, '/admin')) $base = substr($base, 0, -6);
+        $asset = htmlspecialchars($base.'/assets/address_lookup.js?v='.filemtime(__DIR__.'/assets/address_lookup.js'), ENT_QUOTES, 'UTF-8');
+        $endpoint = htmlspecialchars($base.'/address_lookup.php', ENT_QUOTES, 'UTF-8');
+        $html = preg_replace('/<\/body\s*>/i', '<script data-address-lookup-asset src="'.$asset.'" data-endpoint="'.$endpoint.'"></script></body>', $html, 1) ?? $html;
+    }
+    return $html;
 }

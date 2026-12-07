@@ -1376,7 +1376,7 @@ $accountIntroAutoOpen = false;
 	                                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
 	                                            </div>
 	                                            <div class="modal-body">
-                                    <form method="post" class="row g-3 person-form">
+                                    <form method="post" class="row g-3 person-form" data-address-lookup>
                                         <input type="hidden" name="action" value="save_person">
                                         <input type="hidden" name="person_id" value="<?php echo $editPerson ? (int)$editPerson['id'] : 0; ?>">
                                         <input type="hidden" name="require_contact_details" value="1">
@@ -2187,7 +2187,7 @@ $accountIntroAutoOpen = false;
                     </div>
                     <div class="modal-body">
                         <p class="text-muted small mb-3">We use this information for bookings and in case of emergency. Please complete the details for your primary rider.</p>
-                        <form method="post" class="row g-3 person-form">
+                        <form method="post" class="row g-3 person-form" data-address-lookup>
                             <input type="hidden" name="action" value="save_person">
                             <input type="hidden" name="person_id" value="<?php echo (int)($promptPerson['id'] ?? 0); ?>">
                             <input type="hidden" name="require_contact_details" value="1">

@@ -21,7 +21,7 @@ const assert=require('node:assert/strict');
      let result;
      if(scenario==='existing')result={status:'ready',person_id:790001};
      else if(body.includes('name="stage"\r\n\r\ndetails')) {
-      detailsPosts++;result=detailsPosts===1?{status:'error',errors:{phone:'Phone number is required.',dob:'All riders must be at least 5 years old.'}}:{status:'ready',person_id:790001};
+      detailsPosts++;result=detailsPosts===1?{status:'error',errors:{junior_or_senior:'Select Junior or Senior.',dob:'All riders must be at least 5 years old.'}}:{status:'ready',person_id:790001};
      }else result={status:'details',email:''};
      return route.fulfill({contentType:'application/json',body:JSON.stringify(result)});
     }
@@ -51,21 +51,22 @@ const assert=require('node:assert/strict');
    await page.locator('#entryPersonSubmit').click();
    await page.waitForFunction(()=>!document.getElementById('entryPersonDetails').hidden);
    await page.locator('#entryPerson_first_name').fill('New');await page.locator('#entryPerson_last_name').fill('Rider');
-   await page.locator('#entryPersonSubmit').click();await page.waitForSelector('#entryPerson_phone.is-invalid');
-   assert.equal(await page.locator('#entryPerson_phone').getAttribute('aria-invalid'),'true');
-   assert.equal(await page.locator('#entryPerson_phone_error').textContent(),'Phone number is required.');
+   await page.locator('#entryPersonSubmit').click();await page.waitForSelector('#entryPersonClassification.is-invalid');
+   assert.equal(await page.locator('#entryPersonClassification').getAttribute('aria-invalid'),'true');
+   assert.equal(await page.locator('#entryPersonClassification_error').textContent(),'Select Junior or Senior.');
    assert.equal(await page.locator('#entryPerson_first_name').inputValue(),'New');
    const footer=page.locator('#entryPersonForm .modal-footer');
    const footerBox=await footer.boundingBox();assert.ok(footerBox.y>=0 && footerBox.y+footerBox.height<=height,'Action buttons escaped the viewport');
    assert.equal(await page.locator('#entryPersonForm .modal-body').evaluate(el=>getComputedStyle(el).overflowY),'auto');
-   if(height<=640) {
+   assert.equal(await page.locator('#entryPerson_phone, #entryPerson_address, #entryPerson_postcode, #entryPerson_emergency_contact_name, #entryPerson_emergency_contact_phone').count(),0);
+   if(height<=390) {
     assert.ok(await page.locator('#entryPersonForm .modal-body').evaluate(el=>el.scrollHeight>el.clientHeight),'Small screen form body does not scroll');
     await page.locator('#entryPersonDob').scrollIntoViewIfNeeded();
     const afterScroll=await footer.boundingBox();assert.ok(afterScroll.y+afterScroll.height<=height,'Footer moved off screen while scrolling');
     assert.equal(await page.locator('#entryPersonDob_error').textContent(),'All riders must be at least 5 years old.');
    }
 
-   await page.locator('#entryPerson_phone').fill('0123456789');await page.locator('#entryPersonSubmit').click();
+   await page.locator('#entryPersonClassification').selectOption('Senior');await page.locator('#entryPersonSubmit').click();
    await page.waitForSelector('#entryPersonModal',{state:'hidden'});
    assert.equal(await page.locator('#contactPhone').inputValue(),'keep this phone');assert.equal(await rider.inputValue(),'790001');
    assert.deepEqual(errors,[]);await page.close();

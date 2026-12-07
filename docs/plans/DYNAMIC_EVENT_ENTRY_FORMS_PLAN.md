@@ -280,3 +280,36 @@ A temporary-table regression reproduced the checked-checkbox rejection before
 this correction. Server checks now cover unchecked rejection, checked acceptance,
 metadata retention and no extra charge. Desktop/mobile fixtures also check
 unchecked blocking and checked submission. No real entry or email is created.
+
+## Simplified Another Person popup — 7 December 2026
+
+Another Person now collects optional email, first name, surname, Junior/Senior
+and date of birth (required for juniors). Phone, address, postcode and emergency
+contact fields are removed from this popup. The entry creation endpoint accepts
+omitted contact fields as blank; age validation, email matching and account
+ownership remain unchanged. The main ride entry still requires contact email,
+phone, postcode and emergency contact details. Address remains blank unless
+completed elsewhere. The existing save-to-profile prompt covers missing phone
+and emergency contacts; it does not save entry postcode to People.
+
+Verification: temporary-table fixtures cover minimal rider creation with omitted
+contact details, blank email storage and junior DOB validation. Intercepted
+browser fixtures cover desktop/mobile popup fields, errors, selection refresh
+and retained entry values. No real people or entries are created by these checks.
+
+## Address lookup and entry address — 7 December 2026
+
+Ride entry now requires and retains an address with postcode. Ideal Postcodes
+autocomplete supplies free suggestions while typing; deliberate selection resolves
+the chosen address. Complete saved addresses are reused
+without an API call. The existing profile-save consent prompt now fills missing
+Person address/postcode as well as phone/emergency contacts. This supersedes the
+earlier entry-postcode-only behaviour. My Account Add/Edit Person uses the same
+lookup UI. See [IDEAL_POSTCODES.md](../IDEAL_POSTCODES.md) for configuration,
+credit safeguards and verification.
+
+Address/profile prompt correction — 7 December 2026: address and postcode are
+listed and saved together when either is missing or an owned rider’s address
+pair changes. Other existing contact fields are retained. Complete private
+addresses on linked riders remain protected. Temporary-table and desktop/mobile
+regressions cover postcode-only gaps, existing address changes and consent.

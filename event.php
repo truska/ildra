@@ -301,6 +301,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
         $riderName = trim((string)($_POST['rider_name'] ?? ''));
         $contactEmail = trim((string)($_POST['contact_email'] ?? ''));
         $contactPhone = trim((string)($_POST['contact_phone'] ?? ''));
+        $contactAddress = trim((string)($_POST['contact_address'] ?? ''));
         $contactPostcode = normalise_postcode((string)($_POST['contact_postcode'] ?? ''));
         $emergencyContactName = trim((string)($_POST['emergency_contact_name'] ?? ''));
         $emergencyContactPhone = trim((string)($_POST['emergency_contact_phone'] ?? ''));
@@ -362,9 +363,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
         if ($personId <= 0 || $horseId <= 0 || $riderName === '' || $horseName === '' || $contactEmail === '') {
             $alerts[] = ['type' => 'danger', 'message' => 'Choose a rider and horse, and provide a contact email.'];
         }
-        if ($contactPhone === '' || $contactPostcode === '') {
-            $alerts[] = ['type' => 'danger', 'message' => 'Provide a contact phone number and postcode.'];
+        if ($contactPhone === '' || $contactPostcode === '' || $contactAddress === '') {
+            $alerts[] = ['type' => 'danger', 'message' => 'Provide a contact phone number, postcode and address.'];
         }
+        if (mb_strlen($contactAddress) > 4000) $alerts[] = ['type'=>'danger','message'=>'Address must be 4,000 characters or fewer.'];
         if ($contactEmail !== '' && !filter_var($contactEmail, FILTER_VALIDATE_EMAIL)) {
             $alerts[] = ['type' => 'danger', 'message' => 'Provide a valid contact email.'];
         }
@@ -498,6 +500,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                 'contact_email' => $contactEmail,
                 'contact_phone' => $contactPhone,
                 'contact_postcode' => $contactPostcode,
+                'contact_address' => $contactAddress,
                 'emergency_contact_name' => $emergencyContactName,
                 'emergency_contact_phone' => $emergencyContactPhone,
                 'accompanying_adult' => $accompanyingAdult !== '' ? $accompanyingAdult : null,
@@ -521,7 +524,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                     'metadata' => $metadata,
                 ];
                 if (entryUpdateRiderContact($pdo,(int)$currentUser['id'],$personId,[
-                    'phone'=>$contactPhone,'emergency_contact_name'=>$emergencyContactName,'emergency_contact_phone'=>$emergencyContactPhone,
+                    'phone'=>$contactPhone,'address'=>$contactAddress,'postcode'=>$contactPostcode,'emergency_contact_name'=>$emergencyContactName,'emergency_contact_phone'=>$emergencyContactPhone,
                 ],($_POST['save_rider_contact']??'0')==='1')) {
                     adminAuditLog($pdo,'entries.rider_contact_updated',$currentUser,'person',$personId);
                 }
@@ -965,7 +968,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                         <?php elseif (!$classOptions): ?>
                             <div class="text-muted small mb-0">No classes available to book.</div>
                         <?php else: ?>
-                                <form method="POST" class="row g-2 px-2 px-md-3" id="entryForm" novalidate>
+                                <form method="POST" class="row g-2 px-2 px-md-3" id="entryForm" data-address-lookup novalidate>
                                     <?= csrf_input() ?>
                                 <input type="hidden" name="action" value="add_booking">
                                 <input type="hidden" name="person_id" id="personId" value="">
@@ -1112,10 +1115,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                                                 <input type="text" name="contact_phone" id="contactPhone" class="form-control" placeholder="+44..." value="<?php echo h((string)($_POST['contact_phone'] ?? '')); ?>" data-prefill="person.phone" data-required="true" required>
                                                 <div class="validation-message small d-none" data-validation-for="contact_phone">Please enter a phone number.</div>
                                             </div>
-                                            <div class="mt-3">
+                                            <div class="row g-3 mt-0">
+                                            <div class="col-12 col-md-6">
                                                 <label class="form-label" for="contactPostcode">Postcode <span class="text-danger">*</span></label>
                                                 <input type="text" name="contact_postcode" id="contactPostcode" class="form-control" value="<?php echo h(normalise_postcode((string)($_POST['contact_postcode'] ?? ''))); ?>" data-prefill="person.postcode" data-required="true" required autocomplete="postal-code" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase">
                                                 <div class="validation-message small d-none" data-validation-for="contact_postcode">Please enter a postcode.</div>
+                                            </div>
+                                            <div class="col-12 col-md-6 d-flex flex-column">
+                                                <label class="form-label" for="contactAddress">Address <span class="text-danger">*</span></label>
+                                                <textarea name="contact_address" id="contactAddress" class="form-control flex-grow-1" rows="3" data-prefill="person.address" data-required="true" required autocomplete="street-address"><?php echo h((string)($_POST['contact_address'] ?? '')); ?></textarea>
+                                                <div class="validation-message small d-none" data-validation-for="contact_address">Please select or enter an address.</div>
+                                            </div>
                                             </div>
                                             <div class="row g-3 mt-1">
                                                 <div class="col-12 col-md-6">
@@ -1245,7 +1255,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                                 <div class="modal-dialog modal-dialog-centered">
                                     <div class="modal-content">
                                         <div class="modal-header"><h5 class="modal-title" id="saveEmergencyContactModalLabel">Update rider information?</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-                                        <div class="modal-body">Can we update your rider information to include this latest information? Only the following missing details will be saved: <span id="riderContactUpdateFields"></span>. Existing details will stay unchanged.</div>
+                                        <div class="modal-body">Can we update your rider information to include this latest information? The following details will be saved: <span id="riderContactUpdateFields"></span>. Other existing details will stay unchanged.</div>
                                         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" id="saveEmergencyContactNo">No, just use for this entry</button><button type="button" class="btn btn-success" id="saveEmergencyContactYes">Yes, save to profile</button></div>
                                     </div>
                                 </div>
@@ -1297,7 +1307,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
             emergencyContactPromptResolved = false;
             if (saveEmergencyContactInput) saveEmergencyContactInput.value = '0';
         };
-        [riderPhoneInput,emergencyNameInput,emergencyPhoneInput].forEach(input => input?.addEventListener('input',resetRiderContactConsent));
+        [riderPhoneInput,emergencyNameInput,emergencyPhoneInput,document.getElementById('contactPostcode'),document.getElementById('contactAddress')].forEach(input => input?.addEventListener('input',resetRiderContactConsent));
 
         // Initial prefills are embedded; Another Person refreshes rider data after saving.
         const initialRiderData = JSON.parse(document.getElementById('entryRiderData').textContent);
@@ -1362,6 +1372,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                     const riderName = document.getElementById('riderName');
                     if (riderName) riderName.value = '';
                 }
+                // Addresses belong to the selected rider; do not carry another rider's address across.
+                const addressField = document.getElementById('contactAddress');
+                const postcodeField = document.getElementById('contactPostcode');
+                const savedAddress = String(person?.address || '');
+                const savedPostcode = String(person?.postcode || '');
+                if (addressField) addressField.value = savedAddress;
+                if (postcodeField) postcodeField.value = savedPostcode;
+                form.dispatchEvent(new Event('address-person-changed'));
                 if (selectedRiderSummary) {
                     selectedRiderSummary.textContent = person
                         ? [person.first_name || '', person.last_name || ''].join(' ').trim()
@@ -1727,11 +1745,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                 const person = peopleData.find((p) => parseInt(p.id, 10) === selectedPersonId());
                 const updates = [
                     ['phone',riderPhoneInput,'phone number'],
+                    ['postcode',document.getElementById('contactPostcode'),'postcode'],
+                    ['address',document.getElementById('contactAddress'),'address'],
                     ['emergency_contact_name',emergencyNameInput,'emergency contact name'],
                     ['emergency_contact_phone',emergencyPhoneInput,'emergency contact phone'],
                 ];
+                const enteredAddress = (document.getElementById('contactAddress')?.value || '').trim();
+                const enteredPostcode = (document.getElementById('contactPostcode')?.value || '').trim();
+                const addressPairChanged = person && enteredAddress && enteredPostcode && (
+                    person.contact_missing?.address === true || person.contact_missing?.postcode === true ||
+                    (Number(person.is_linked || 0) === 0 && (enteredAddress !== (person.address || '').trim() ||
+                        enteredPostcode.replace(/\s+/g,'').toUpperCase() !== (person.postcode || '').replace(/\s+/g,'').toUpperCase()))
+                );
                 const missingUpdates = person ? updates.filter(([field,input]) =>
-                    person.contact_missing?.[field] === true && (input?.value || '').trim() !== ''
+                    ['address','postcode'].includes(field) ? addressPairChanged :
+                        person.contact_missing?.[field] === true && (input?.value || '').trim() !== ''
                 ) : [];
                 if (!emergencyContactPromptResolved && missingUpdates.length && saveEmergencyContactModalEl && window.bootstrap?.Modal) {
                     document.getElementById('riderContactUpdateFields').textContent = missingUpdates.map(update=>update[2]).join(', ');

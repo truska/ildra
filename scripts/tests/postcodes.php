@@ -17,4 +17,9 @@ postcodeCheck(substr_count(shared_form_response($rendered),'data-postcode-format
 postcodeCheck(postcode_response_assets('{"status":"ready"}')==='{"status":"ready"}','Non-HTML response changed');
 $_SERVER['SCRIPT_NAME']='/subsite/admin/venues.php';
 postcodeCheck(str_contains(postcode_response_assets($html),'src="/subsite/assets/postcodes.js"'),'Subdirectory asset path failed');
+$_SERVER['SCRIPT_NAME']='/account.php';
+$addressHtml='<html><body><form method="post" data-address-lookup><input name="postcode"><textarea name="address"></textarea></form></body></html>';
+$addressRendered=shared_form_response($addressHtml);
+postcodeCheck(str_contains($addressRendered,'data-endpoint="/address_lookup.php"') && str_contains($addressRendered,'/assets/address_lookup.js?v='),'Address lookup assets missing');
+postcodeCheck(substr_count(shared_form_response($addressRendered),'data-address-lookup-asset')===1,'Address lookup asset duplicated');
 echo "PASS: uppercase ASCII postcode formatting, spaces/leading zeros, nested/prefixed POST fields, unrelated values, global HTML/CSRF assets, idempotence and JSON/subdirectory handling. No database writes.\n";

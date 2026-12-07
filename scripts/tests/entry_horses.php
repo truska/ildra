@@ -45,13 +45,13 @@ if (isset($render)) {
 $postSource=str_replace("header('Location: ' . \$basePath . '/basket');\n                exit;",'$redirected=true;return;',$source);
 $postEntry=static function(int $person,int $horse,string $mode='registered',string $class='PR',array $existingBasket=[],array $overrides=[]) use ($pdo,$postSource,$currentUser):array {
     $_GET=['id'=>790001];$_SERVER['REQUEST_METHOD']='POST';$_SERVER['SCRIPT_NAME']='/event.php';
-    $_POST=['horse_selection_mode'=>$mode,'action'=>'add_booking','person_id'=>$person,'horse_id'=>$horse,'horse_name'=>'Forged name','class_code'=>$class,'contact_email'=>'fixture@example.invalid','contact_phone'=>'0123456789','contact_postcode'=>'bt1 1aa','emergency_contact_name'=>'Fixture Contact','emergency_contact_phone'=>'0123456789'];
+    $_POST=['horse_selection_mode'=>$mode,'action'=>'add_booking','person_id'=>$person,'horse_id'=>$horse,'horse_name'=>'Forged name','class_code'=>$class,'contact_email'=>'fixture@example.invalid','contact_phone'=>'0123456789','contact_postcode'=>'bt1 1aa','contact_address'=>'Fixture street, Belfast','emergency_contact_name'=>'Fixture Contact','emergency_contact_phone'=>'0123456789'];
     $_POST=array_replace($_POST,$overrides);
     $_SESSION['basket']=$existingBasket;$config=[];$alerts=[];$successMessage=null;$redirected=false;
     ob_start();try { eval(substr($postSource,5)); } finally { ob_end_clean(); }
     return ['redirected'=>$redirected,'basket'=>$basket,'alerts'=>$alerts];
 };
-foreach (['contact_phone','contact_postcode','contact_email','emergency_contact_name','emergency_contact_phone'] as $field) {
+foreach (['contact_address','contact_phone','contact_postcode','contact_email','emergency_contact_name','emergency_contact_phone'] as $field) {
     $missing=$postEntry(810001,810003,'registered','PR',[],[$field=>'   ']);
     migrationCheck(!$missing['redirected'] && !$missing['basket'],'Missing entry contact accepted: '.$field);
 }
@@ -60,7 +60,7 @@ migrationCheck($selected['redirected'],'Visible rider/automatic horse rejected w
 $item=end($selected['basket']);migrationCheck($item['metadata']['person_id']===810001 && $item['metadata']['horse_id']===1,'Selection fallback lost canonical rider/horse');
 $result=$postEntry(810001,810003);
 migrationCheck($result['redirected'],'Nonmember entry failed: '.json_encode($result['alerts']));
-$item=end($result['basket']);migrationCheck($item['metadata']['contact_postcode']==='BT1 1AA','Entry postcode not normalized');migrationCheck($item['metadata']['horse_id']===1 && $item['metadata']['horse_name']==='Not Registered','Nonmember forged horse accepted');
+$item=end($result['basket']);migrationCheck($item['metadata']['contact_address']==='Fixture street, Belfast','Entry address not retained');migrationCheck($item['metadata']['contact_postcode']==='BT1 1AA','Entry postcode not normalized');migrationCheck($item['metadata']['horse_id']===1 && $item['metadata']['horse_name']==='Not Registered','Nonmember forged horse accepted');
 $result=$postEntry(123,1);migrationCheck($result['redirected'],'Member could not select Not Registered');
 $result=$postEntry(123,1);migrationCheck($result['redirected'],'Member placeholder entry failed');
 $item=end($result['basket']);migrationCheck($item['metadata']['horse_id']===1 && $item['metadata']['horse_name']==='Not Registered','Member placeholder not canonical');

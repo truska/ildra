@@ -7,7 +7,7 @@ class EntryPersonEmailException extends RuntimeException {}
 function entryPersonErrors(array $data): array
 {
     $errors=[];
-    foreach (['first_name'=>'First name','last_name'=>'Surname','phone'=>'Phone number','address'=>'Address','postcode'=>'Postcode','junior_or_senior'=>'Junior or Senior','emergency_contact_name'=>'Emergency contact name','emergency_contact_phone'=>'Emergency contact phone'] as $field=>$label) {
+    foreach (['first_name'=>'First name','last_name'=>'Surname','junior_or_senior'=>'Junior or Senior'] as $field=>$label) {
         if (trim((string)($data[$field]??''))==='') $errors[$field]=$label.' is required.';
     }
     foreach (['first_name'=>120,'last_name'=>120,'email'=>255,'phone'=>60,'address'=>4000,'postcode'=>40,'emergency_contact_name'=>255,'emergency_contact_phone'=>60] as $field=>$length) {
@@ -78,7 +78,7 @@ function entryResolvePerson(PDO $pdo, int $uid, string $email, ?array $details=n
                 if ($matches) { $pdo->commit();return ['status'=>'ready','person_id'=>(int)$matches[0]]; }
             }
             $s=$pdo->prepare('INSERT INTO people(owner_user_id,first_name,last_name,email,phone,address,postcode,junior_or_senior,dob,emergency_contact_name,emergency_contact_phone,general_email_opt_in,ride_notice_opt_in,renewal_reminder_opt_in,is_archived) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,0,0,0)');
-            $s->execute([$uid,trim($details['first_name']),trim($details['last_name']),$email,trim($details['phone']),trim($details['address']),trim($details['postcode']),$classification,$dob?:null,trim($details['emergency_contact_name']),trim($details['emergency_contact_phone'])]);$personId=(int)$pdo->lastInsertId();
+            $s->execute([$uid,trim($details['first_name']),trim($details['last_name']),$email,trim((string)($details['phone']??'')),trim((string)($details['address']??'')),trim((string)($details['postcode']??'')),$classification,$dob?:null,trim((string)($details['emergency_contact_name']??'')),trim((string)($details['emergency_contact_phone']??''))]);$personId=(int)$pdo->lastInsertId();
         }
         if ($owner!==$uid) {
             $s=$pdo->prepare('SELECT id,status,revoked_at FROM user_person_links WHERE user_id=? AND person_id=? FOR UPDATE');$s->execute([$uid,$personId]);$link=$s->fetch();
@@ -102,39 +102,58 @@ function entryPeopleWithContactGaps(PDO $pdo,array $people): array
     $ids=array_map(static fn($p)=>(int)$p['id'],$people);
     $in=implode(',',array_fill(0,count($ids),'?'));
     $stmt=$pdo->prepare("SELECT id,TRIM(COALESCE(phone,''))='' AS phone,
+        TRIM(COALESCE(address,''))='' AS address,
+        TRIM(COALESCE(postcode,''))='' AS postcode,
         TRIM(COALESCE(emergency_contact_name,''))='' AS emergency_contact_name,
         TRIM(COALESCE(emergency_contact_phone,''))='' AS emergency_contact_phone
         FROM people WHERE id IN ($in)");$stmt->execute($ids);$gaps=[];
     foreach ($stmt as $row) $gaps[(int)$row['id']]=[
-        'phone'=>(bool)$row['phone'],'emergency_contact_name'=>(bool)$row['emergency_contact_name'],
+        'phone'=>(bool)$row['phone'],'address'=>(bool)$row['address'],'postcode'=>(bool)$row['postcode'],'emergency_contact_name'=>(bool)$row['emergency_contact_name'],
         'emergency_contact_phone'=>(bool)$row['emergency_contact_phone'],
     ];
     foreach ($people as &$person) $person['contact_missing']=$gaps[(int)$person['id']]??[];
     unset($person);return $people;
 }
 
-/** Consent fills gaps on the canonical record; existing values are never overwritten. */
+/** Consent fills contact gaps and saves a complete address/postcode pair together. */
 function entryUpdateRiderContact(PDO $pdo,int $userId,int $personId,array $details,bool $consent): bool
 {
     if (!$consent || $userId<=0 || $personId<=0) return false;
     ensureShareTables($pdo);
+    $details=normalise_postcode_fields($details);
     $values=[];
-    foreach (['phone'=>60,'emergency_contact_name'=>255,'emergency_contact_phone'=>60] as $field=>$limit) {
+    foreach (['phone'=>60,'address'=>4000,'postcode'=>40,'emergency_contact_name'=>255,'emergency_contact_phone'=>60] as $field=>$limit) {
         $value=trim((string)($details[$field]??''));
         if (mb_strlen($value)>$limit) throw new RuntimeException('Rider contact details are too long.');
-        $values[]=$value;
+        $values[$field]=$value;
     }
-    $stmt=$pdo->prepare("UPDATE people p SET
-        p.phone=CASE WHEN TRIM(COALESCE(p.phone,''))='' THEN COALESCE(NULLIF(?,''),p.phone) ELSE p.phone END,
-        p.emergency_contact_name=CASE WHEN TRIM(COALESCE(p.emergency_contact_name,''))='' THEN COALESCE(NULLIF(?,''),p.emergency_contact_name) ELSE p.emergency_contact_name END,
-        p.emergency_contact_phone=CASE WHEN TRIM(COALESCE(p.emergency_contact_phone,''))='' THEN COALESCE(NULLIF(?,''),p.emergency_contact_phone) ELSE p.emergency_contact_phone END,
-        p.updated_at=NOW()
-        WHERE p.id=? AND p.is_archived=0 AND (p.owner_user_id=? OR EXISTS (
-            SELECT 1 FROM user_person_links l WHERE l.person_id=p.id AND l.user_id=?
-            AND l.status='approved' AND l.revoked_at IS NULL
-        )) AND ((TRIM(COALESCE(p.phone,''))='' AND ?<>'') OR
-            (TRIM(COALESCE(p.emergency_contact_name,''))='' AND ?<>'') OR
-            (TRIM(COALESCE(p.emergency_contact_phone,''))='' AND ?<>''))");
-    $stmt->execute([...$values,$personId,$userId,$userId,...$values]);
-    return $stmt->rowCount()>0;
+    $ownTransaction=!$pdo->inTransaction();
+    if ($ownTransaction) $pdo->beginTransaction();
+    try {
+        $stmt=$pdo->prepare("SELECT p.* FROM people p WHERE p.id=? AND p.is_archived=0
+            AND (p.owner_user_id=? OR EXISTS (SELECT 1 FROM user_person_links l WHERE
+                l.person_id=p.id AND l.user_id=? AND l.status='approved' AND l.revoked_at IS NULL)) FOR UPDATE");
+        $stmt->execute([$personId,$userId,$userId]);$person=$stmt->fetch();$changes=[];
+        if ($person) {
+            foreach (['phone','emergency_contact_name','emergency_contact_phone'] as $field) {
+                if (trim((string)($person[$field]??''))==='' && $values[$field]!=='') $changes[$field]=$values[$field];
+            }
+            $addressGap=trim((string)($person['address']??''))==='' || trim((string)($person['postcode']??''))==='';
+            if ($values['address']!=='' && $values['postcode']!=='' && ((int)$person['owner_user_id']===$userId || $addressGap)) {
+                if ($values['address']!==trim((string)($person['address']??'')) || $values['postcode']!==normalise_postcode((string)($person['postcode']??''))) {
+                    $changes['address']=$values['address'];$changes['postcode']=$values['postcode'];
+                }
+            }
+        }
+        if ($changes) {
+            $assignments=array_map(static fn($field)=>"`$field`=?",array_keys($changes));
+            $stmt=$pdo->prepare('UPDATE people SET '.implode(',',$assignments).',updated_at=NOW() WHERE id=?');
+            $stmt->execute([...array_values($changes),$personId]);
+        }
+        if ($ownTransaction) $pdo->commit();
+        return (bool)$changes;
+    } catch (Throwable $e) {
+        if ($ownTransaction && $pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
 }

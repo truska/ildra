@@ -14,6 +14,7 @@ Cadence: review this inventory once per quarter and before any production releas
 | TinyMCE 6.8.6 (MIT) | Shared rich-text editor | Local `assets/tinymce/6.8.6/` | Cloud loader/API key removed on 24 November 2026. Version 6 is out of security support; plan a supported editor upgrade with licence review. Retain server-side sanitiser coverage. |
 | Truska SMTP / bounce IMAP | Existing website email delivery and bounce collection | `../private/email.php` | Review TLS, private credentials, sender identity and bounce processing. |
 | Amazon SES SMTP | Optional website email delivery selected by message type | Regional SES SMTP endpoint; credentials in `../private/email.php` | Review regional identity/DKIM, SES SMTP credentials, sandbox/production status, pricing plan and bounce/complaint feedback. |
+| Ideal Postcodes | Address autocomplete on entry and account people forms | `api.ideal-postcodes.co.uk`; key in `../private/infox/infox.php` | Keep key server-side, review allowed origins including ports, UK/Irish dataset licences, lookup limits and caching. See [IDEAL_POSTCODES.md](IDEAL_POSTCODES.md). |
 | Stripe API / Checkout / webhook | Payments, payouts and payment requests | `api.stripe.com`; credentials in `../private` | Review API version, webhook signature handling, test/live keys, payout permissions and Stripe notices. |
 | Facebook post embed | Ride-report gallery embeds | `www.facebook.com` | Confirm the restricted Facebook URL validation and `frame-src` allowlist remain sufficient. |
 | Playwright 1.62.1 | Development browser tests | `package.json`, `package-lock.json` | Run dependency update review and test suite; do not ship as a runtime dependency. |
@@ -56,3 +57,13 @@ extracting runtime minified assets, fonts, package metadata and the MIT licence.
 Version 6 is retained for compatibility and its existing MIT licence; it is no
 longer security-supported. Current TinyMCE versions require GPL compliance or a
 commercial self-hosting licence, which needs review before upgrading.
+
+## Ideal Postcodes — 7 December 2026
+
+Reviewed postcode API, Allowed URLs and API key settings documentation. The
+server integration adds no third-party browser assets or CSP sources. Requests
+use the private key in an HTTPS Authorization header and an approved origin.
+Saved addresses cause no lookup; typing requests free suggestions and selecting
+one resolves the address, reusing recent results where available.
+The supplied key passed the provider’s free BR8 7RE test (41 addresses).
+See [IDEAL_POSTCODES.md](IDEAL_POSTCODES.md) for configuration and checks.

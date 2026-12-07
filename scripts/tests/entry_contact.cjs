@@ -3,7 +3,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('nod
  const dir=process.argv[2];assert.ok(fs.realpathSync(dir).startsWith('/tmp/'));
  const html=fs.readFileSync(dir+'/entry-contact.html','utf8'),browser=await chromium.launch({headless:true});
  try {
- for(const width of [1440,390])for(const answer of ['Yes','No','complete']) {
+ for(const width of [1440,390])for(const answer of ['Yes','No','complete','postcode-gap','address-change']) {
   const page=await browser.newPage({viewport:{width,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>{
    const url=route.request().url();
@@ -27,6 +27,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('nod
   await page.locator('#contactPhone').fill('new-phone');
   await page.locator('#contactPostcode').fill('bt1 1aa');
   assert.equal(await page.locator('#contactPostcode').inputValue(),'BT1 1AA');
+  await page.locator('#contactAddress').fill('Fixture address');
   await page.locator('#emergencyContactName').fill('New Name');
   await page.locator('#emergencyContactPhone').fill('new-emergency-phone');
   await page.locator('#component_890001').fill('Fixture response');
@@ -36,14 +37,20 @@ const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('nod
   assert.equal(await page.locator('#saveEmergencyContactModal').isVisible(),false);
   assert.equal(await page.locator('#component_select_890003').evaluate(el=>el.classList.contains('is-invalid')),true);
   await page.locator('#component_select_890003').check();
-  if(answer==='complete')await page.evaluate(()=>{peopleData.find(p=>Number(p.id)===700002).contact_missing.emergency_contact_phone=false;});
+  if(answer==='complete')await page.evaluate(()=>{peopleData.find(p=>Number(p.id)===700002).contact_missing={phone:false,address:false,postcode:false,emergency_contact_name:false,emergency_contact_phone:false};});
+  if(['postcode-gap','address-change'].includes(answer))await page.evaluate(scenario=>{
+   const person=peopleData.find(p=>Number(p.id)===700002);
+   person.contact_missing={phone:false,address:false,postcode:scenario==='postcode-gap',emergency_contact_name:false,emergency_contact_phone:false};
+   person.address='Old Street';person.postcode=scenario==='postcode-gap'?'':'BT9 9ZZ';
+   if(scenario==='address-change')person.is_linked=0;
+  },answer);
   await page.locator('#submitEntry').click();
   if(answer==='complete') {
    assert.equal(await page.locator('#saveEmergencyContactModal').isVisible(),false);
    assert.deepEqual(await page.evaluate(()=>window.submits),['0']);
   } else {
    await page.waitForSelector('#saveEmergencyContactModal.show');
-   assert.equal(await page.locator('#riderContactUpdateFields').textContent(),'emergency contact phone');
+   assert.equal(await page.locator('#riderContactUpdateFields').textContent(),['postcode-gap','address-change'].includes(answer)?'postcode, address':'postcode, address, emergency contact phone');
    assert.deepEqual(await page.evaluate(()=>window.submits),[]);
    await page.locator(answer==='Yes'?'#saveEmergencyContactYes':'#saveEmergencyContactNo').click();
    await page.waitForFunction(()=>window.submits.length===1);

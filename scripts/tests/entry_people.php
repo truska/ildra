@@ -35,7 +35,12 @@ migrationCheck((int)$pdo->query('SELECT COUNT(*) FROM user_person_links WHERE us
 $lookup=entryResolvePerson($pdo,2,'new-rider@example.invalid');
 migrationCheck($lookup['status']==='details' && (int)$pdo->query('SELECT COUNT(*) FROM people')->fetchColumn()===$before,'Unmatched lookup created incomplete rider');
 $missing=entryResolvePerson($pdo,2,'new-rider@example.invalid',[]);
-foreach (['first_name','last_name','phone','address','postcode','junior_or_senior','emergency_contact_name','emergency_contact_phone'] as $field) migrationCheck(isset($missing['errors'][$field]),'Missing required field accepted: '.$field);
+foreach (['first_name','last_name','junior_or_senior'] as $field) migrationCheck(isset($missing['errors'][$field]),'Missing required field accepted: '.$field);
+$minimal=['first_name'=>'Minimal','last_name'=>'Rider','junior_or_senior'=>'Senior'];
+$minimalCreated=entryResolvePerson($pdo,2,'',$minimal);
+migrationCheck($minimalCreated['status']==='ready','Minimal rider without contact fields rejected');
+$minimalPerson=fetchPersonForUserById($pdo,2,$minimalCreated['person_id']);
+foreach (['email','phone','address','postcode','emergency_contact_name','emergency_contact_phone'] as $field) migrationCheck(empty($minimalPerson[$field]),'Omitted field was unexpectedly populated: '.$field);
 $young=$details;$young['dob']=date('Y-m-d');migrationCheck(isset(entryResolvePerson($pdo,2,'new-rider@example.invalid',$young)['errors']['dob']),'Under-five rider accepted');
 $junior=$details;$junior['junior_or_senior']='Junior';migrationCheck(isset(entryResolvePerson($pdo,2,'new-rider@example.invalid',$junior)['errors']['dob']),'Junior without DOB accepted');
 $created=entryResolvePerson($pdo,2,'new-rider@example.invalid',$details);
