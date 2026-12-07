@@ -423,3 +423,16 @@ Follow [the exact configuration/deployment instructions](PRELAUNCH_TESTING_RESET
 to generate literal destination pins, check PHP backup-directory access, verify
 preview only and permanently retire with the private disable marker before real
 memberships/payments. Do not perform a real reset to test deployment.
+
+## Ticket-specific attendee menus — 7 December 2026
+
+See [TICKET_MENU_COMPONENTS.md](TICKET_MENU_COMPONENTS.md) for configuration,
+verification and the AGM/Awards Dinner 2027 staging checklist. Deploy the committed
+development source through the normal push / `git pull --ff-only` workflow after
+backups. No database migration is required: applicability uses existing event
+form JSON. Deploy `attendee_booking.php`, `assets/attendee_booking.js` and
+`assets/attendee_ticket_admin.js` alongside all changed PHP/templates. The dinner
+configuration is staging-only data and must be configured there through admin;
+do not copy development fixture prices or menus. Children's price/menu/age remain
+pending. Existing booking snapshots are retained; rollback requires closing
+attendee entries before using older source that ignores ticket restrictions.

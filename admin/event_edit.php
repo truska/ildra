@@ -119,6 +119,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        $postedType=findEventType($eventTypes,$newEventTypeId,'');
+        if (($postedType['form_profile']??'ride')==='attendees') {
+            $postedForm=json_decode((string)($_POST['entry_form_json']??'[]'),true);
+            if (is_array($postedForm)) attendee_validate_ticket_rules($postedForm,$pricingRows,$alerts);
+        }
+
         if (!$alerts && ($pricingLocked || ($typeChanged && !$pricingRowsWereReplaced) || $pricingRows)) {
             $savedEventId = saveEvent($pdo, $_POST, $alerts);
             if ($savedEventId) {
@@ -218,6 +224,15 @@ foreach ($eventComponents as $comp) {
     $eventComponentsById[(int)($comp['id'] ?? 0)] = $comp;
 }
 $entryFormConfig = event_entry_form($event, $eventComponents);
+// Bring legacy auto-included attendee menus into the editor so each can be linked to tickets.
+if (($event['form_profile']??'ride')==='attendees') {
+    foreach($eventComponents as $component) {
+        if(($component['component_scope']??'booking')!=='attendee')continue;
+        $present=false;foreach($entryFormConfig as $block)if(($block['type']??'')==='component'&&(int)($block['component_id']??0)===(int)$component['id'])$present=true;
+        if(!$present)$entryFormConfig[]=['type'=>'component','component_id'=>(int)$component['id'],'label'=>$component['name'],'enabled'=>true];
+    }
+}
+
 $entryOpenAt = $event['entry_open_at'] ?? null;
 $nonMemberEntryOpenAt = $event['non_member_entry_open_at'] ?? null;
 $entryCloseAt = $event['entry_close_at'] ?? null;
@@ -717,6 +732,7 @@ admin_layout_start($eventId ? 'Edit Event' : 'Add Event', 'events');
                 </div>
             </div>
             <div id="entryFormList" class="list-group"></div>
+            <?php if (($selectedEventType['form_profile']??'ride')==='attendees'): ?><p class="form-text mt-2">For each attendee menu component, keep all tickets or select the ticket types that should see it. No selected tickets means the menu is hidden. Use unique ticket codes/names so links survive pricing updates and event copies.</p><?php endif; ?>
         </div>
 
         <div class="section-card">
@@ -763,6 +779,7 @@ admin_layout_start($eventId ? 'Edit Event' : 'Add Event', 'events');
     </div>
 </div>
 
+<script src="<?php echo h($siteBase); ?>/assets/attendee_ticket_admin.js?v=<?php echo filemtime(__DIR__.'/../assets/attendee_ticket_admin.js'); ?>"></script>
 <script>
     (function() {
         const organiserSelect = document.querySelector('select[name="organiser_user_id"]');
@@ -1279,11 +1296,23 @@ admin_layout_start($eventId ? 'Edit Event' : 'Add Event', 'events');
                         ${(requiresClasses && block.type === 'classes') ? '' : '<button type="button" class="btn btn-outline-danger btn-sm remove-block">Remove</button>'}
                     </div>
                 `;
+                if (!requiresClasses && block.type === 'component' && componentMap.get(String(block.component_id))?.component_scope === 'attendee') {
+                    window.renderAttendeeTicketRules(item, block, syncHidden);
+                }
                 entryFormList.appendChild(item);
             });
             syncHidden();
             updateOptionStates();
         };
+
+        const ticketPricingBody = document.getElementById('pricingRowsTbody');
+        ticketPricingBody?.addEventListener('input', event => {
+            if (event.target.matches('[name^="event_row_class_name["], [name^="event_row_class_code["]')) render();
+        });
+        ticketPricingBody?.addEventListener('change', event => {
+            if (event.target.matches('[name^="event_row_enabled["]')) render();
+        });
+        if (ticketPricingBody && !requiresClasses) new MutationObserver(() => render()).observe(ticketPricingBody, {childList:true});
 
         const addBlock = (type, data = {}) => {
             entryForm.push({ type, enabled: true, ...data });

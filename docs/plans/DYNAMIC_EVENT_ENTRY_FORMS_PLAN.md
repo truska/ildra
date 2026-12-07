@@ -313,3 +313,15 @@ listed and saved together when either is missing or an owned rider’s address
 pair changes. Other existing contact fields are retained. Complete private
 addresses on linked riders remain protected. Temporary-table and desktop/mobile
 regressions cover postcode-only gaps, existing address changes and consent.
+
+## Ticket-specific attendee menus — 7 December 2026
+
+Attendee menu components can now apply to all tickets or selected ticket types in
+Admin → Events → Entry Form. Event JSON stores stable ticket keys; no schema
+migration is needed. Front-end and server filtering discard hidden choices,
+validate applicable menu selections and retain each attendee's ticket/price/menu
+snapshot. Mixed bookings display saved attendee details through basket,
+confirmation/email and the organiser report. Existing bookings and ride entry
+remain unchanged. See [Ticket menu configuration and deployment](../TICKET_MENU_COMPONENTS.md).
+The AGM/Awards Dinner 2027 data remains on staging; child price/menu/age details
+are not inferred from development test fixtures.

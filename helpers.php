@@ -704,7 +704,7 @@ function entry_components_summary(array $metadata, bool $paidOnly = false): stri
 }
 
 /**
- * @return array<int, array{name:string,ticket:string,choices:array<int,string>}>
+ * @return array<int, array{name:string,ticket:string,choices:array<int,string>,ticket_price:?float,total:?float}>
  */
 function attendee_booking_details(array $metadata): array
 {
@@ -734,9 +734,30 @@ function attendee_booking_details(array $metadata): array
                 $choices[] = trim((string)($component['label'] ?? 'Choice')) . ': ' . implode(', ', $selected);
             }
         }
-        $details[] = ['name' => $name !== '' ? $name : 'Attendee', 'ticket' => $ticket, 'choices' => $choices];
+        $details[] = ['name' => $name !== '' ? $name : 'Attendee', 'ticket' => $ticket, 'choices' => $choices,
+            'ticket_price'=>isset($attendee['ticket']['price'])?price_to_number($attendee['ticket']['price']):null,
+            'total'=>isset($attendee['total'])?price_to_number($attendee['total']):null];
     }
     return $details;
+}
+
+/** Render only saved attendee snapshots; historical bookings never consult today's menus. */
+function attendee_booking_summary_lines(array $metadata): array
+{
+    $lines=[];
+    foreach(attendee_booking_details($metadata) as $attendee){
+        $line=$attendee['name'].($attendee['ticket']!==''?' — '.$attendee['ticket']:'');
+        if($attendee['ticket_price']!==null)$line.=' ('.format_price($attendee['ticket_price']).')';
+        if($attendee['choices'])$line.=' · '.implode('; ',$attendee['choices']);
+        if($attendee['total']!==null)$line.=' · Total '.format_price($attendee['total']);
+        $lines[]=$line;
+    }
+    return $lines;
+}
+function render_attendee_booking_summary(array $metadata): string
+{
+    $lines=attendee_booking_summary_lines($metadata);if(!$lines)return '';
+    return '<ul class="list-unstyled small mt-2 mb-2">'.implode('',array_map(static fn($line)=>'<li class="mb-1">'.h($line).'</li>',$lines)).'</ul>';
 }
 
 function format_display_date($value, string $fallback = '—', string $format = 'd M Y'): string

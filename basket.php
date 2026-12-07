@@ -275,6 +275,7 @@ $userBalance = fetch_user_credit_balance($pdo, (int)($currentUser['id'] ?? 0));
                                                 <?php if (!in_array($bookingType, ['membership', 'horse_logbook'], true)): ?>
                                                     <a class="small" href="<?php echo h(event_url_local($item, $basePath)); ?>">View Event</a>
                                                 <?php endif; ?>
+                                                <?php echo render_attendee_booking_summary($meta); ?>
                                                 <div class="text-muted small">Price: <?php echo h(format_price($item['price'] ?? 0)); ?></div>
                                                 <div class="text-muted small">Type: <?php echo h($bookingTypeLabel); ?></div>
                                             </div>

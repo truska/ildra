@@ -1,0 +1,127 @@
+# Ticket-specific attendee menus
+
+Development implementation: 7 December 2026.
+
+## Configuration
+
+For an event with the **Attendees** form profile, edit the existing **Entry Form**
+section in Admin → Events → Edit. Add/enable the required attendee-scope menu
+components using the existing form builder. Each attendee component now offers:
+
+- **Show this menu for all ticket types** (default, preserving existing events).
+- With that unchecked, check one or more ticket types that should see the menu.
+- No checked tickets deliberately hides that component for every ticket.
+
+Ticket choices are drawn from the event's enabled pricing rows. Use distinct,
+stable ticket codes, such as `ADULT` and `CHILD`. If a code is blank, the ticket
+name is its key; names must then be distinct and remain stable. Links use these
+keys rather than database row IDs, so pricing-row replacement and event copying
+preserve the association. Renaming a key requires reselecting it in the menus.
+Missing/ambiguous restricted ticket references are rejected on admin Save.
+Booking-scope components remain shared across the booking.
+
+Existing enabled attendee menus that were implicitly included by the attendee
+list are brought into the editor, keeping their default all-ticket behaviour.
+Ticket restrictions are stored in the event's existing `entry_form` JSON as
+`ticket_keys` on component blocks: absent/null means all, an empty array means
+none, and a non-empty array limits applicability. No database migration, new
+column, price update or external dependency is required.
+
+## Entry and saved data
+
+Each attendee selects a ticket and sees only the applicable menus. Switching
+that ticket clears and disables the previous hidden choices. Shared menus stay
+available. Hidden values are also ignored on the server, including forged POST
+values, and cannot add charges. Applicable required choices, unknown option IDs,
+foreign-component options and multiple values for a single-choice menu are
+validated server-side. Ticket/option labels and prices come from server data.
+
+One basket item can contain mixed tickets, each with its own ticket, base price,
+selected option label/note/adjustment snapshots, applicable component snapshots,
+and attendee total. Money is summed in integer pennies. Booking-level extras are
+added once. Adding/removing attendees renumbers all input names to prevent
+later additions from overwriting an earlier attendee.
+
+The basket, checkout, on-screen confirmation and confirmation email display the
+saved per-attendee ticket, price, menu and total. The attendee organiser report
+and its print view show saved ticket prices, attendee totals and menu choices.
+Existing bookings are never recomputed from current configuration; older saved
+attendees without price/total fields retain their original names/tickets/menus,
+without invented zero prices. Ride forms ignore ticket rules and retain their
+existing entry controller.
+
+## AGM and Awards Dinner 2027 on staging
+
+The event data is on staging, not development. No staging data has been copied,
+changed or guessed during implementation. After deployment, configure that event
+through its existing admin editor:
+
+1. Check the attendee form profile and current ticket pricing. Retain **Adult
+   Awards Dinner (£25)**. Give adult and child rows unique stable codes where
+   the existing pricing-lock workflow permits it.
+2. Enable the adult Starter/Main/Dessert components as appropriate, set their
+   existing required flags and option lists, and restrict each to the adult
+   ticket. Shared choices can retain the all-ticket default.
+3. Once supplied, configure the child's price, menu components and any age rule
+   through the appropriate existing/future facilities. Restrict child menu
+   components to the child ticket. **Do not invent a child price, treat an
+   unconfirmed price as £0, or enable a purchasable child ticket prematurely.**
+   This change does not implement or assume any age limit.
+4. Save and reopen the editor to check the persisted ticket restrictions. Then
+   preview ticket switching and a mixed-attendee booking with agreed test data.
+
+Existing event pricing locks still apply. Do not bypass them or edit source on
+staging. If a reusable correction is needed, make/test/commit it on development
+and pull the correction into staging.
+
+## Deployment
+
+1. Commit on development, then push the reviewed commit to the shared repository
+   before attempting a staging pull. This task requests a commit and deployment
+   instructions; it does not itself deploy or configure staging.
+2. Back up the staging database and source checkout using the normal
+   [deployment workflow](DEPLOYMENT.md). In particular retain the event's
+   `entry_form` configuration and existing booking snapshots.
+3. On staging, use `git pull --ff-only`. No SQL/data migration or upload directory
+   is needed. Deploy all changed PHP/templates and both new browser assets,
+   together with `attendee_booking.php`. New served files must be readable by
+   PHP/Apache (normally mode 664). Browser asset URLs include file versions.
+4. Configure the dinner through Admin as above. Do not overwrite staging data
+   with development fixtures. The child details remain pending until supplied.
+5. Verify an adult-only booking, child-only booking when its real data is ready,
+   and a mixed booking: only the correct menus show; totals match; switching
+   tickets drops hidden selections; required applicable choices block submission;
+   basket, confirmation and organiser report preserve the right details. Check
+   an older saved booking and a normal ride entry too. Use the established test
+   payment process if checking confirmation; do not send real orders merely to
+   test this feature.
+
+Rollback: close attendee entries before reverting to source that does not enforce
+these restrictions. Preserve database backups/booking snapshots and the event's
+JSON configuration. No schema rollback is needed. Do not continue selling mixed
+menus with an old version that ignores ticket applicability.
+
+## Verification
+
+```
+php scripts/tests/attendee_ticket_menus.php /tmp/<private-fixture-directory>
+node scripts/tests/attendee_ticket_menus.cjs /tmp/<same-directory>
+```
+
+The PHP checks use synthetic ticket/menu data, an in-memory SQLite report fixture,
+the real attendee POST controller with a session-only basket and rendered (not
+sent) confirmation email. They cover mixed prices, required/invalid choices,
+forged hidden choices, snapshots, legacy compatibility, normalized/copied form
+JSON, stable keys, admin validation and the actual organiser report.
+
+The browser checks cover desktop/mobile menus, required choices, ticket switching,
+correct totals, unique add/remove indices and admin ticket configuration. The
+£10 child ticket used by these fixtures is strictly test data, not the AGM price.
+No real entries, purchases, emails or staging updates are made.
+
+The existing ride/contact temporary-table regression also passed. The first
+attempt encountered the older reset fixture's fail-closed guard for the unrelated,
+uncommitted `award_applications.user_id` table on development. It was rerun from
+an isolated `/tmp` copy with only that connection-local shadow table isolated;
+no persistent table or reset policy was changed. The Awards application work is
+excluded from this feature's commit.

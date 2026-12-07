@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/postcodes.php';
+require_once __DIR__.'/attendee_booking.php';
 require_once __DIR__.'/content_archives.php';
 require_once __DIR__ . '/event_archives.php';
 require_once __DIR__ . '/venue_archives.php';
@@ -5326,6 +5327,7 @@ function normalize_entry_form(array $raw, array $eventComponents, bool $requires
             'component_id' => isset($block['component_id']) ? (int)$block['component_id'] : null,
             'label' => $block['label'] ?? null,
             'enabled' => ($requiresClasses && $type === 'classes') ? true : (isset($block['enabled']) ? (bool)$block['enabled'] : true),
+            ...(!$requiresClasses && $type === 'component' && array_key_exists('ticket_keys', $block) ? ['ticket_keys'=>attendee_ticket_keys($block['ticket_keys'])] : []),
         ];
     }
     // Ride forms always need a class; attendee forms deliberately do not.

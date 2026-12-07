@@ -627,6 +627,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'confi
                                     ?>
                                     <div class="fw-semibold"><?php echo h($itemTitle); ?><?php echo !in_array($bookingType, ['membership', 'horse_logbook'], true) && $chips ? ' — ' . h(implode(' • ', $chips)) : ''; ?></div>
 
+                                    <?php echo render_attendee_booking_summary($meta); ?>
                                     <div class="text-muted small">Price: <?php echo h(format_price($item['price'] ?? 0)); ?></div>
                                     <div class="text-muted small">Type: <?php echo h($bookingTypeLabel); ?></div>
                                 </li>
