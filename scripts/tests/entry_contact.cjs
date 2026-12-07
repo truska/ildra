@@ -16,7 +16,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('nod
   await page.addScriptTag({content:fs.readFileSync('assets/postcodes.js','utf8')});
   await page.evaluate(()=>{
    window.submits=[];document.addEventListener('submit',e=>{
-    if(e.target.id==='entryForm'&&!e.defaultPrevented){e.preventDefault();window.submits.push(new FormData(e.target).get('save_rider_contact'));}
+    if(e.target.id==='entryForm'&&!e.defaultPrevented){e.preventDefault();window.entrySubmitter=e.submitter?.id;window.submits.push(new FormData(e.target).get('save_rider_contact'));}
    });
   });
   await page.locator('#prefillPerson').selectOption('700002');
@@ -46,7 +46,10 @@ const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('nod
    assert.equal(await page.locator('#riderContactUpdateFields').textContent(),'emergency contact phone');
    assert.deepEqual(await page.evaluate(()=>window.submits),[]);
    await page.locator(answer==='Yes'?'#saveEmergencyContactYes':'#saveEmergencyContactNo').click();
+   await page.waitForFunction(()=>window.submits.length===1);
    assert.deepEqual(await page.evaluate(()=>window.submits),[answer==='Yes'?'1':'0']);
+   assert.equal(await page.evaluate(()=>window.entrySubmitter),'submitEntry');
+   assert.equal(await page.locator('#saveEmergencyContactModal').isVisible(),false);
   }
   assert.deepEqual(errors,[]);await page.close();
  }

@@ -498,7 +498,7 @@ $accountIntroAutoOpen = false;
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Account | <?php echo h($siteSettings['hero_title']); ?></title>
+    <title><?php echo $isLoggedIn ? 'Account' : 'Login'; ?> | <?php echo h($siteSettings['hero_title']); ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
 	    <style>
         :root {
@@ -2061,7 +2061,7 @@ $accountIntroAutoOpen = false;
                                 </div>
 	                            <?php endif; ?>
                             <?php if ($accountView === 'people'): ?>
-                            <div class="card-soft p-4 mt-4">
+                            <div class="card-soft p-4 mt-4" id="recent-purchases">
 	                            <div class="d-flex justify-content-between align-items-center mb-3">
 	                                <div class="fw-bold">Recent Purchases</div>
 	                                <a class="btn btn-sm btn-outline-success" href="<?php echo h($basePath); ?>/bookings">View all Purchases</a>

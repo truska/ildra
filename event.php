@@ -1250,7 +1250,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                                     <div class="modal-content">
                                         <div class="modal-header"><h5 class="modal-title" id="saveEmergencyContactModalLabel">Update rider information?</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
                                         <div class="modal-body">Can we update your rider information to include this latest information? Only the following missing details will be saved: <span id="riderContactUpdateFields"></span>. Existing details will stay unchanged.</div>
-                                        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" id="saveEmergencyContactNo" data-bs-dismiss="modal">No, just use for this entry</button><button type="button" class="btn btn-success" id="saveEmergencyContactYes">Yes, save to profile</button></div>
+                                        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" id="saveEmergencyContactNo">No, just use for this entry</button><button type="button" class="btn btn-success" id="saveEmergencyContactYes">Yes, save to profile</button></div>
                                     </div>
                                 </div>
                             </div>
@@ -1746,10 +1746,18 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
         }
 
         const continueEntryAfterEmergencyPrompt = (saveToProfile) => {
+            if (emergencyContactPromptResolved) return;
             emergencyContactPromptResolved = true;
             if (saveEmergencyContactInput) saveEmergencyContactInput.value = saveToProfile ? '1' : '0';
-            window.bootstrap?.Modal.getInstance(saveEmergencyContactModalEl)?.hide();
-            form?.requestSubmit();
+            const resumeEntry = () => form?.requestSubmit(submitEntry);
+            const modal = window.bootstrap?.Modal.getInstance(saveEmergencyContactModalEl);
+            if (modal && saveEmergencyContactModalEl.classList.contains('show')) {
+                // Finish dismissing the prompt before resuming the original entry action.
+                saveEmergencyContactModalEl.addEventListener('hidden.bs.modal', resumeEntry, {once: true});
+                modal.hide();
+            } else {
+                resumeEntry();
+            }
         };
         saveEmergencyContactYes?.addEventListener('click', () => continueEntryAfterEmergencyPrompt(true));
         saveEmergencyContactNo?.addEventListener('click', () => continueEntryAfterEmergencyPrompt(false));

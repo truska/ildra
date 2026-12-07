@@ -118,7 +118,7 @@ HTML,
 <p>If you wish to cancel your entry please email us on <a href="mailto:webmaster@enduranceridingireland.com">webmaster@enduranceridingireland.com</a></p>
 <p>For any questions or other information relating to the ride please also email on the above address.</p>
 HTML,
-        'hero_title' => 'Irish Long Distance Riding Association',
+        'hero_title' => 'Irish Long Distance Riding Association [ILDRA]',
         'hero_subtitle' => 'Recognised by Horse Sport Ireland',
         'hero_tagline' => 'Home for Endurance Riding in Ireland',
         'hero_cta_label' => 'JOIN',
