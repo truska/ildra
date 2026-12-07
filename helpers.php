@@ -658,7 +658,7 @@ function canAccessRideOrganiserEvent(array $user, array $event): bool
     return $userId > 0 && (int)($event['organiser_user_id'] ?? 0) === $userId;
 }
 
-function entry_components_summary(array $metadata): string
+function entry_components_summary(array $metadata, bool $paidOnly = false): string
 {
     $components = $metadata['components'] ?? [];
     if (!$components || !is_array($components)) {
@@ -673,6 +673,13 @@ function entry_components_summary(array $metadata): string
         $rawValue = $comp['value'] ?? '';
         $value = is_array($rawValue) ? '' : trim((string)$rawValue);
         $quantity = max(0, (int)($comp['quantity'] ?? ($inputKind === 'quantity' ? $value : 0)));
+        if ($paidOnly) {
+            $fallbackTotal = $type === 'product' ? price_to_number($price) * ($inputKind === 'quantity' ? $quantity : 1) : 0.0;
+            if (in_array($inputKind, ['choice_single', 'choice_multiple'], true) && is_array($rawValue)) {
+                $fallbackTotal = array_sum(array_map(static fn(array $choice): float => price_to_number($choice['price_adjustment'] ?? 0), $rawValue));
+            }
+            if (price_to_number($comp['line_total'] ?? $fallbackTotal) === 0.0) continue;
+        }
         $suffix = '';
         if ($inputKind === 'quantity') {
             if ($quantity > 0) {
