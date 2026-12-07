@@ -115,3 +115,45 @@ function attendee_options(array $components,string $prefix,array $saved=[],bool 
     }
     echo '</div>';
 }
+
+/** Insert-only operation for attendee tickets: never replace historical pricing row IDs. */
+function addEventAttendeeTicket(PDO $pdo,int $eventId,array $input,array &$alerts): ?int
+{
+    $name=is_string($input['ticket_name']??null)?trim($input['ticket_name']):'';
+    $code=is_string($input['ticket_code']??null)?trim($input['ticket_code']):'';
+    $price=is_scalar($input['ticket_price']??null)?trim((string)$input['ticket_price']):'';
+    $enabled=($input['ticket_enabled']??'0')==='1'||($input['ticket_enabled']??0)===1;
+    if($eventId<=0||$name===''||mb_strlen($name)>190||$code===''||mb_strlen($code)>32){$alerts[]=['type'=>'danger','message'=>'Enter a ticket name (up to 190 characters) and a unique ticket code (up to 32 characters).','field'=>($name===''||mb_strlen($name)>190?'ticket_name':'ticket_code')];return null;}
+    if(!preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D',$price)){$alerts[]=['type'=>'danger','message'=>'Enter a non-negative ticket price with no more than two decimal places.','field'=>'ticket_price'];return null;}
+    foreach(array_keys($input) as $field)if(str_starts_with((string)$field,'event_row_')||in_array($field,['class_selected','class_price','event_type_id','entry_form_json'],true)){$alerts[]=['type'=>'danger','message'=>'Existing pricing and event configuration cannot be changed by Add ticket.'];return null;}
+    // Schema setup must precede the transaction: MySQL DDL would implicitly commit it.
+    ensureEventPricingTables($pdo);
+    try{
+        $pdo->beginTransaction();
+        $stmt=$pdo->prepare('SELECT e.id,e.classes_offered,t.form_profile FROM events e JOIN event_types t ON t.id=e.event_type_id WHERE e.id=? FOR UPDATE');
+        $stmt->execute([$eventId]);$event=$stmt->fetch(PDO::FETCH_ASSOC);
+        if(!$event||($event['form_profile']??'ride')!=='attendees')throw new RuntimeException('New tickets can only be added to attendee events.');
+        $stmt=$pdo->prepare('SELECT * FROM event_pricing_rows WHERE event_id=? ORDER BY sort_order,id');$stmt->execute([$eventId]);$existing=$stmt->fetchAll(PDO::FETCH_ASSOC);$sort=0;
+        foreach($existing as $row){
+            $sort=max($sort,(int)$row['sort_order']);
+            if(mb_strtolower(attendee_ticket_key($row))===mb_strtolower($code)||mb_strtolower(trim((string)$row['class_name']))===mb_strtolower($name)){
+                $pdo->rollBack();$alerts[]=['type'=>'danger','message'=>'A ticket with this code or name already exists. Existing tickets remain locked.','field'=>mb_strtolower(attendee_ticket_key($row))===mb_strtolower($code)?'ticket_code':'ticket_name'];return null;
+            }
+        }
+        if(!$existing&&is_array(json_decode((string)($event['classes_offered']??''),true))&&json_decode((string)$event['classes_offered'],true))throw new RuntimeException('This event has legacy-only ticket prices. Its saved ticket rows must be prepared before adding another ticket.');
+        $stmt=$pdo->prepare('INSERT INTO event_pricing_rows(event_id,sort_order,class_name,class_code,class_group,price,foreign_recognition_price,is_member_price,is_junior_ride,rider_eligibility,enabled,created_at,updated_at) VALUES(?,?,?,?,NULL,?,NULL,0,0,\'all\',?,NOW(),NOW())');
+        $stmt->execute([$eventId,$sort+10,$name,$code,number_format((float)$price,2,'.',''),$enabled?1:0]);$id=(int)$pdo->lastInsertId();
+        if($enabled){
+            $classes=json_decode((string)($event['classes_offered']??''),true);
+            if(!is_array($classes)){
+                $classes=[];foreach($existing as $row)if(!empty($row['enabled']))$classes[]=['code'=>attendee_ticket_key($row),'label'=>$row['class_name']?:attendee_ticket_key($row),'price'=>format_price($row['price'])];
+            }
+            $classes[]=['code'=>$code,'label'=>$name,'price'=>format_price((float)$price)];
+            $pdo->prepare('UPDATE events SET classes_offered=?,updated_at=NOW() WHERE id=?')->execute([json_encode($classes,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$eventId]);
+        }
+        $pdo->commit();return $id;
+    }catch(Throwable $e){
+        if($pdo->inTransaction())$pdo->rollBack();
+        $alerts[]=['type'=>'danger','message'=>$e instanceof RuntimeException&&!($e instanceof PDOException)?$e->getMessage():'The ticket could not be added. Existing prices have not been changed.'];return null;
+    }
+}

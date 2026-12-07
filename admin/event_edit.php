@@ -36,6 +36,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? 'save_event');
     if (!$isAdmin) {
         $alerts[] = ['type' => 'danger', 'message' => 'Only admins can manage events.'];
+    } elseif ($action==='add_attendee_ticket') {
+        if ((int)($_POST['event_id']??0)!==$eventId) $alerts[]=['type'=>'danger','message'=>'The event ID does not match this editor. Reload the event before adding a ticket.'];
+        else {
+            $newTicketId=addEventAttendeeTicket($pdo,$eventId,$_POST,$alerts);
+            if($newTicketId){
+                adminAuditLog($pdo,'events.attendee_ticket_added',$currentUser,'event',$eventId,['pricing_row_id'=>$newTicketId]);
+                $_SESSION['flash_success']='New ticket added. Existing ticket prices and bookings are unchanged. You can now assign its attendee menu.';
+                header('Location: event_edit.php?id='.$eventId.'#entryFormList');exit;
+            }
+        }
     } elseif (!in_array($action,['save_event','upload_event_images','save_event_gallery','delete_event_image'],true)) {
         $alerts[]=['type'=>'danger','message'=>'Unknown event action.'];
     } elseif ($action==='save_event' && (int)($_POST['event_id']??0)!==$eventId) {
@@ -600,7 +610,7 @@ admin_layout_start($eventId ? 'Edit Event' : 'Add Event', 'events');
 
         <div class="section-card">
             <div class="section-title">Classes &amp; Pricing</div>
-            <?php if($pricingLocked): ?><div class="alert alert-info">Pricing is locked while entries are open or recorded entries exist. These saved prices will not change when master rates change.</div><?php else: ?><p class="small text-muted">Existing events keep their saved rates. Apply a template explicitly to load current prices before entries open.</p><?php endif; ?>
+            <?php if($pricingLocked): ?><div class="alert alert-info">Pricing is locked while entries are open or recorded entries exist. These saved prices will not change when master rates change.<?php if (($event['form_profile']??'ride')==='attendees'): ?> To add another ticket, use <a href="#add-attendee-ticket">Add a new ticket</a> below.<?php endif; ?></div><?php else: ?><p class="small text-muted">Existing events keep their saved rates. Apply a template explicitly to load current prices before entries open.</p><?php endif; ?>
             <fieldset <?php echo $pricingLocked?'disabled':''; ?>>
             <div class="section-sub">Choose a pricing template, then enable the classes needed for this event. Ride rates and eligibility come from the master list. Applying a template replaces the current rows; later master edits do not affect this event.</div>
 
@@ -755,6 +765,7 @@ admin_layout_start($eventId ? 'Edit Event' : 'Add Event', 'events');
             <a class="btn btn-outline-secondary has-icon" href="events.php"><i class="fa-solid fa-xmark btn-icon"></i><span class="btn-label">Cancel</span></a>
         </div>
     </form>
+    <?php include __DIR__.'/../views/admin_add_attendee_ticket.php'; ?>
 </div>
 
 <div class="modal fade" id="eventTypeChangeModal" tabindex="-1" aria-labelledby="eventTypeChangeModalLabel" aria-hidden="true">

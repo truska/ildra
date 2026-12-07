@@ -433,6 +433,19 @@ backups. No database migration is required: applicability uses existing event
 form JSON. Deploy `attendee_booking.php`, `assets/attendee_booking.js` and
 `assets/attendee_ticket_admin.js` alongside all changed PHP/templates. The dinner
 configuration is staging-only data and must be configured there through admin;
-do not copy development fixture prices or menus. Children's price/menu/age remain
-pending. Existing booking snapshots are retained; rollback requires closing
+do not copy development fixture prices or menus. Child’s Dinner is now confirmed
+at £11.90; the child menu and any age limit remain pending. Existing booking snapshots are retained; rollback requires closing
 attendee entries before using older source that ignores ticket restrictions.
+
+
+### Adding tickets after attendee bookings exist
+
+Deploy the insert-only ticket correction with `admin/event_edit.php`,
+`attendee_booking.php` and `views/admin_add_attendee_ticket.php`. No SQL migration
+is needed. The existing pricing table stays disabled: use **Add a new ticket**
+below the main event form, then configure that ticket’s menu after reload. For
+AGM and Awards Dinner 2027, use the confirmed Child’s Dinner price **£11.90**;
+retain the existing Adult Awards Dinner price **£25**. Configure while entries
+are not accepting new attendees, then restore publication when menus are ready.
+This does not modify existing ticket IDs/prices, booking snapshots or ride locks.
+See [the full deployment/configuration guide](TICKET_MENU_COMPONENTS.md).
