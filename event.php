@@ -54,7 +54,6 @@ if ($isLoggedIn && $pdo) {
 }
 $peopleWithActiveMembership = [];
 $peopleWithCompetitiveMembership = [];
-$activeMembershipMarkerByPerson = [];
 $memberPriceEligibleByPerson = [];
 $existingEntryParticipants=['riders'=>[],'horses'=>[]];
 $externallyRecognisedPeople = [];
@@ -71,12 +70,6 @@ if ($isLoggedIn && $pdo && $people) {
             continue;
         }
         $status = strtolower((string)($membership['status'] ?? ''));
-        // Show the active membership category even when it grants no ride
-        // benefits (for example Supporter). Keep eligibility separate.
-        if ($status === 'active' && (!isset($activeMembershipMarkerByPerson[$memberId]) || !empty($membership['allows_ride_entries']))) {
-            $membershipCode = strtoupper(trim((string)($membership['membership_code'] ?? '')));
-            $activeMembershipMarkerByPerson[$memberId] = preg_match('/^[A-Z0-9]{3}$/', $membershipCode) ? $membershipCode : 'SNR';
-        }
         if ($status === 'active' && !empty($membership['allows_ride_entries'])) {
             $peopleWithActiveMembership[$memberId] = true;
             if (!empty($membership['allows_competitive_rides'])) {
@@ -997,7 +990,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
 	                                                            $pLabel = 'Person #' . $pId;
 	                                                        }
                                                         $riderAlreadyEntered=!empty($existingEntryParticipants['riders'][$pId]);
-                                                        if (!empty($activeMembershipMarkerByPerson[$pId])) $pLabel .= ' [' . $activeMembershipMarkerByPerson[$pId] . ']';
                                                         if ($riderAlreadyEntered) $pLabel .= ' (already entered)';
                                                             $isJuniorPerson = strcasecmp((string)($p['junior_or_senior'] ?? ''), 'Junior') === 0;
 	                                                        $disableNonMemberRider = !$canViewAdmin && empty($peopleWithActiveMembership[$pId]) && !$nonMemberEntriesOpenNow;
