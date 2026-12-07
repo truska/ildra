@@ -84,50 +84,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // A confirmed browser-side type/template change posts its replacement rows.
         // Without that marker, retain the server-side default fallback for a type change.
-        $pricingRows = [];
         $pricingRowsWereReplaced = !empty($_POST['pricing_rows_replaced']);
-        if ($pricingLocked) {
-            if ($typeChanged || $pricingRowsWereReplaced) $alerts[]=['type'=>'danger','message'=>'Pricing is locked while entries are open or recorded entries exist.'];
-            // Disabled pricing controls are deliberately absent from an ordinary edit POST.
-            $pricingRows=fetchEventPricingRows($pdo,$eventId);
-            if (array_key_exists('event_row_class_name',$_POST)) {
-                $postedRows=parseEventPricingRowsFromPost($_POST,$alerts);
-                if(eventPricingComparableRows($postedRows)!==eventPricingComparableRows($pricingRows))$alerts[]=['type'=>'danger','message'=>'Pricing is locked while entries are open or recorded entries exist.'];
-            }
-        }
-        if (!$pricingLocked && (!$typeChanged || $pricingRowsWereReplaced)) {
-            $pricingRows = parseEventPricingRowsFromPost($_POST, $alerts);
-            if (!$pricingRows) {
-                // Don't save the event if the pricing rows are invalid/empty.
-                // This keeps "Classes" required for public entry forms.
-                $eventId = $eventId > 0 ? $eventId : 0;
-            }
-        }
-
-        if (!$pricingLocked && $pricingRows && ridePricingReady($pdo) && in_array($newEventTypeId,rideTypeIds($pdo),true)) {
-            try {
-                if (!$eventId || $pricingRowsWereReplaced || $typeChanged) {
-                    $appliedId=(int)($_POST['applied_pricing_scheme_id']??0) ?: fetchDefaultPricingSchemeIdForEventType($pdo,$newEventTypeId);
-                    if (!isMasterRideScheme($pdo,$appliedId) || !in_array($newEventTypeId,fetchPricingSchemeEventTypeIds($pdo,$appliedId),true)) throw new RuntimeException('Select a pricing scheme assigned to this ride type.');
-                    $pricingRows=resolveRideSchemeEventRows($pdo,$appliedId,$pricingRows);
-                } else {
-                    $keys=array_keys(array_filter((array)($_POST['event_row_class_name']??[]),static fn($name)=>trim((string)$name)!==''));
-                    $pricingRows=preserveRideEventSnapshotRows(fetchEventPricingRows($pdo,$eventId),$pricingRows,$keys);
-                }
-            } catch(RuntimeException $e) {$alerts[]=['type'=>'danger','message'=>$e->getMessage()];}
-        }
-
-        if (!$pricingLocked && $eventId && $event && ridePricingReady($pdo)) {
-            $candidate=$event;
-            $candidate['status']=(string)($_POST['status']??$event['status']);
-            $candidate['event_date']=(string)($_POST['event_date']??$event['event_date']);
-            foreach(['entry_open','non_member_entry_open'] as $field) {
-                $candidate[$field.'_at']=!empty($_POST[$field.'_date'])?trim($_POST[$field.'_date'].' '.($_POST[$field.'_time']??'00:00')):null;
-            }
-            if(eventPricingEntriesOpen($candidate) && ($typeChanged || eventPricingComparableRows(fetchEventPricingRows($pdo,$eventId))!==eventPricingComparableRows($pricingRows))) {
-                $alerts[]=['type'=>'danger','message'=>'Save updated pricing before publishing/opening entries. Keep this event as a draft (or set a future opening time), save the new rates, then publish it.'];
-            }
-        }
+        $pricingBefore=$eventId?fetchEventPricingRows($pdo,$eventId):[];
+        if($pricingLocked&&$typeChanged)$alerts[]=['type'=>'danger','message'=>'Event type cannot change after entries open or bookings exist. Pricing and distances remain editable.'];
+        $pricingRows=parseEventPricingRowsFromPost($_POST,$alerts);
 
         $postedType=findEventType($eventTypes,$newEventTypeId,'');
         if (($postedType['form_profile']??'ride')==='attendees') {
@@ -135,7 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (is_array($postedForm)) attendee_validate_ticket_rules($postedForm,$pricingRows,$alerts);
         }
 
-        if (!$alerts && ($pricingLocked || ($typeChanged && !$pricingRowsWereReplaced) || $pricingRows)) {
+        if (!$alerts && $pricingRows) {
             $savedEventId = saveEvent($pdo, $_POST, $alerts);
             if ($savedEventId) {
                 $savedEventId = (int)$savedEventId;
@@ -147,14 +107,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     } else {
                         $alerts[] = ['type' => 'danger', 'message' => 'No default pricing scheme is set for this event type.'];
                     }
-                } elseif (!$pricingLocked) {
+                } else {
                     if (!replaceEventPricingRows($pdo, $savedEventId, $pricingRows, !$eventId)) {
-                        $alerts[]=['type'=>'danger','message'=>'Pricing could not be saved. Entries may have opened while you were editing. Reload the event.'];
+                        $alerts[]=['type'=>'danger','message'=>'Pricing could not be saved. Check for duplicate or invalid rows, then reload and try again.'];
                     }
                 }
 
                 // Keep legacy classes_offered synced for the existing public entry form.
-                if(!$pricingLocked)syncEventClassesOfferedFromPricingRows($pdo, $savedEventId);
+                if(!$alerts){
+                    $pricingAfter=fetchEventPricingRows($pdo,$savedEventId);
+                    if(eventPricingComparableRows($pricingBefore)!==eventPricingComparableRows($pricingAfter))adminAuditLog($pdo,'events.pricing_updated',$currentUser,'event',$savedEventId,['before'=>$pricingBefore,'after'=>$pricingAfter]);
+                }
 
                 $entryFormPosted = json_decode($_POST['entry_form_json'] ?? '[]', true);
                 $componentEnabled = [];
@@ -335,7 +298,7 @@ foreach (fetchPricingSchemes($pdo) as $scheme) {
 
 // Pricing rows for this event (persisted copy), or defaults for new events.
 $eventPricingRows = [];
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$pricingLocked) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action??'')==='save_event') {
     $names = (array)($_POST['event_row_class_name'] ?? []);
     $codes = (array)($_POST['event_row_class_code'] ?? []);
     $groups = (array)($_POST['event_row_class_group'] ?? []);
@@ -610,9 +573,9 @@ admin_layout_start($eventId ? 'Edit Event' : 'Add Event', 'events');
 
         <div class="section-card">
             <div class="section-title">Classes &amp; Pricing</div>
-            <?php if($pricingLocked): ?><div class="alert alert-info">Pricing is locked while entries are open or recorded entries exist. These saved prices will not change when master rates change.<?php if (($event['form_profile']??'ride')==='attendees'): ?> To add another ticket, use <a href="#add-attendee-ticket">Add a new ticket</a> below.<?php endif; ?></div><?php else: ?><p class="small text-muted">Existing events keep their saved rates. Apply a template explicitly to load current prices before entries open.</p><?php endif; ?>
-            <fieldset <?php echo $pricingLocked?'disabled':''; ?>>
-            <div class="section-sub">Choose a pricing template, then enable the classes needed for this event. Ride rates and eligibility come from the master list. Applying a template replaces the current rows; later master edits do not affect this event.</div>
+            <div class="alert alert-info">Pricing and distances can be changed for future entries at any time. Existing bookings and basket quotes retain their saved details. Withdraw a row to stop new sales; its ID and historical entries are retained.</div>
+            <fieldset>
+            <div class="section-sub">Templates supply starting values. You can edit this event’s names, distances, prices and eligibility independently. Applying a template updates the future catalogue and does not reprice saved entries.</div>
 
             <div class="row g-2 align-items-end mb-3">
                 <div class="col-md-8 col-lg-7">
@@ -689,7 +652,7 @@ admin_layout_start($eventId ? 'Edit Event' : 'Add Event', 'events');
                                         <select class="form-select form-select-sm" name="event_row_rider_eligibility[<?php echo h($rowKey); ?>]" aria-label="Rider eligibility"><option value="all" <?php echo $eligibility === 'all' ? 'selected' : ''; ?>>All</option><option value="junior" <?php echo $eligibility === 'junior' ? 'selected' : ''; ?>>Junior</option><option value="senior" <?php echo $eligibility === 'senior' ? 'selected' : ''; ?>>Senior</option></select>
                                     </td>
                                     <td class="compact">
-                                        <button class="btn btn-sm btn-outline-danger remove-btn" type="button" data-remove-pricing-row>Remove</button>
+                                        <button class="btn btn-sm btn-outline-danger remove-btn" type="button" data-remove-pricing-row><?php echo !empty($row['id'])?'Withdraw':'Remove'; ?></button>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -1145,14 +1108,24 @@ admin_layout_start($eventId ? 'Edit Event' : 'Add Event', 'events');
                 const btn = target && target.closest ? target.closest('[data-remove-pricing-row]') : null;
                 if (!btn) return;
                 const row = btn.closest('tr');
-                if (row) {
-                    row.remove();
+                if (row && /^id\d+$/.test(row.dataset.rowKey || '')) {
+                    row.querySelector('input[type="checkbox"][name^="event_row_enabled["]').checked = false;
+                    row.classList.add('opacity-50');btn.textContent = 'Withdrawn';
+                    return;
                 }
+                if (row) row.remove();
                 if (pricingTbody.querySelectorAll('tr').length === 0) {
                     renderPricingRows([]);
                 }
             });
         }
+
+        pricingTbody?.addEventListener('change', event => {
+            if (!event.target.matches('input[type="checkbox"][name^="event_row_enabled["]')) return;
+            const row=event.target.closest('tr'), button=row.querySelector('[data-remove-pricing-row]');
+            row.classList.toggle('opacity-50',!event.target.checked);
+            if(button && /^id\d+$/.test(row.dataset.rowKey||''))button.textContent=event.target.checked?'Withdraw':'Withdrawn';
+        });
 
         if (addPricingRowBtn && pricingTbody) {
             addPricingRowBtn.addEventListener('click', () => {
@@ -1425,27 +1398,6 @@ if (window.tinymce) {
 })();
 </script><?php endif; ?>
 
-<?php if(ridePricingReady($pdo)): ?><script>
-(() => {
-    const rideTypes=<?php echo json_encode(rideTypeIds($pdo)); ?>.map(String);
-    const table=document.getElementById('pricingRowsTbody');
-    const type=document.querySelector('select[name="event_type_id"]');
-    const protect=()=>{
-        const standard=rideTypes.includes(String(type?.value));
-        table?.querySelectorAll('[data-master-hidden]').forEach(el=>el.remove());
-        table?.querySelectorAll('input,select').forEach(el=>{
-            if(el.type==='hidden' || el.name.startsWith('event_row_enabled['))return;
-            if(el.tagName==='SELECT' || el.type==='checkbox'){
-                el.disabled=standard;
-                if(standard){const hidden=document.createElement('input');hidden.type='hidden';hidden.name=el.name;hidden.value=el.type==='checkbox'?(el.checked?'1':'0'):el.value;hidden.dataset.masterHidden='1';el.after(hidden);}
-            }else{el.readOnly=standard;}
-        });
-        const add=document.getElementById('addPricingRowBtn');if(add)add.hidden=standard;
-    };
-    if(table)new MutationObserver(records=>{if(records.some(r=>Array.from(r.addedNodes).some(n=>n.nodeName==='TR')))protect();}).observe(table,{childList:true});
-    type?.addEventListener('change',protect);protect();
-})();
-</script><?php endif; ?>
 <script src="five_minute_times.js?v=<?php echo (int)filemtime(__DIR__ . '/five_minute_times.js'); ?>"></script>
 <script src="event_late_entries.js?v=<?php echo (int)filemtime(__DIR__.'/event_late_entries.js'); ?>" data-reopen-hours="<?php echo (int)$eventSettings['event_late_entry_reopen_hours']; ?>" data-stored="<?php echo !empty($event['late_entry_open_at']) ? '1' : '0'; ?>"></script>
 <?php admin_layout_end();

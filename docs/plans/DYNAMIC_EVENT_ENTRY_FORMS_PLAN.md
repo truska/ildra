@@ -1,5 +1,13 @@
 # Dynamic Event Entry Forms
 
+## Pricing policy update — 7 December 2026
+
+Event prices, distances, eligibility and availability can now change after opening
+or bookings. Existing row IDs are retained; withdrawn rows remain for history.
+Saved basket/booking metadata and prices are unchanged. This supersedes earlier
+pricing-lock statements below. See [current pricing policy](../MASTER_RIDE_PRICING.md).
+
+
 ## Rider selection update — 26 November 2026
 
 The ride form now supports Another Person at the bottom of Rider selection.

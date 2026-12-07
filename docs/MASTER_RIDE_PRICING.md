@@ -30,19 +30,32 @@ changes to event snapshots are needed. Stored class codes and admin class summar
 Verification: `php scripts/tests/calendar_ride_labels.php` and a read-only check
 of the development calendar.
 
-## Event snapshots and locks
+## Flexible event pricing — 7 December 2026
 
-Applying a scheme creates independent event pricing rows. Master or scheme edits never automatically update existing events, including drafts. The event editor permits enabling/removing existing classes before opening, but ride names, prices and eligibility are read-only; use **Apply Template**, then **Save**, to obtain current master rates. Server-side validation resolves applied templates against current master records, and preserves historical snapshot fields on ordinary edits rather than trusting posted prices. A members-only class selection is valid; an event does not need a non-member price row. Price replacement checks the event lock inside its database transaction, and a mismatched editor/posted event ID is rejected.
+Master classes and schemes supply starting values. Event names/distances, prices,
+eligibility and availability are editable independently, including after opening,
+late opening, closing or receiving bookings. Master edits never automatically
+change an event; Apply Template explicitly updates its future catalogue.
 
-Pricing is protected while entries are currently open on a published event (for either members or non-members, including a valid late-entry window), or whenever any booking item has been received. Withdrawn/cancelled entries count too. The usual one-month-before-event opening and one-week-before-event closing fallbacks apply when dates are absent. Capacity limits and purchasing maintenance do not unlock an otherwise open event.
+Existing event rows are updated in place and retain their IDs. Withdraw disables
+a row for new entries; omitted template rows are also disabled rather than deleted.
+All rows may be withdrawn. A matching template class reuses its existing ID;
+ambiguous matches fail safely. New classes receive new IDs. Copying an event keeps
+its local catalogue values and availability, with fresh IDs for the new event.
 
-An event with no recorded entries becomes editable when it is no longer open: save both opening dates in the future, close all normal/late entry windows, or return it to Draft, then reload before reapplying the scheme. Date/status changes never update prices automatically. Events with recorded entries remain protected regardless of later dates/status. Protected event pricing rows, class availability and event type cannot be changed; ordinary edits preserve price row IDs and legacy class snapshots. The rule applies to non-ride events too. Attendee events have a dedicated insert-only **Add a new ticket** action: it can append a genuinely new ticket after bookings exist, without modifying any existing pricing row or booking snapshot. Existing row prices/IDs/availability and template replacement remain locked; rides receive no such exception. See [ticket menu configuration](TICKET_MENU_COMPONENTS.md). The late-entry fee remains editable independently of this lock, including while entries are open or recorded entries exist.
+Basket quotes and bookings keep their saved price and metadata. Changing the
+catalogue does not reprice or relabel those entries. Saved-entry editors restore
+the original class label, amount and recorded eligibility from metadata even if
+the current distance has changed or been withdrawn. Existing entries are not
+transferred automatically to a replacement distance. Historical financial edits
+remain outside this catalogue editor. Changes are recorded as events.pricing_updated
+in the admin audit log.
 
-The former permanent `event_pricing_locks` records are ignored. No new lock records are written, and existing installations need no data cleanup or migration to adopt this revised rule. The table remains for compatibility with the earlier schema.
-
-Save rate changes before publishing an event whose opening time has already passed. The editor rejects combining changed rates with immediate opening on an existing event; save as a draft (or with a future opening time), then publish. This avoids publishing one set of rates and attempting to replace it after entries have opened.
-
-Copying a ride into a new draft resolves its classes to current master rates and eligibility. If a historic class cannot be matched uniquely, copying stops with an explanation instead of silently carrying forward an obsolete rate; create the new event from a current scheme. Copying does not alter the source event. Non-ride copying retains its existing behaviour.
+The existing event-type identity guard remains after opening/bookings; its helper
+retains the historical eventPricingLocked name for compatibility. This no longer
+locks pricing. Venue behaviour is unchanged. Legacy permanent lock records remain
+unused. No schema migration is needed. Catalogue changes and the legacy fallback
+list commit atomically; failure rolls both back.
 
 ## Database structure and migration
 
@@ -68,4 +81,4 @@ php scripts/test_master_ride_pricing.php --render-fixture
 node scripts/tests/master_ride_pricing.cjs
 ```
 
-Database tests use synthetic data in connection-local temporary tables that shadow application tables. No persistent application data, emails or Stripe operations are involved. The browser test uses the generated synthetic scheme form and actual draft/locked event-pricing view fragments. Also verify the signed-in master editor and event editor in the destination environment, especially a pre-opening reapply and an open event's read-only rates. Also check rescheduling an unused test event, late-entry windows, and protection after a withdrawn entry.
+Database tests use synthetic data in connection-local temporary tables that shadow application tables. No persistent application data, emails or Stripe operations are involved. The browser test uses the generated synthetic scheme form and actual draft/locked event-pricing view fragments. Also verify the signed-in master editor and event editor in the destination environment, especially booked-event price edits, new distances, withdrawal/re-enabling and unchanged historical booking totals. The attendee additions suite also tests flexible ride/ticket pricing and transaction rollback.

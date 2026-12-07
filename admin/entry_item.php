@@ -194,6 +194,9 @@ function resolve_saved_class_option(array $meta, array $classOptions): ?array
     return null;
 }
 
+$classOptions=saved_entry_class_options($meta,$classOptions,$storedPriceNumber);
+if(!empty($meta['class_code'])||!empty($meta['class_label']))$classOptions=array_slice($classOptions,0,1); // This editor does not change a booked class or its price.
+
 $componentSelections = [];
 $componentValues = [];
 $componentSelectFlags = [];
@@ -252,9 +255,8 @@ if ($selectedClassOption && ($prefill['class_code'] ?? '') === '') {
     $prefill['class_code'] = (string)($selectedClassOption['code'] ?? '');
 }
 
-$computedTotalNumber = $event && $selectedClassOption
-    ? calculate_entry_total($selectedClassOption, $entryComponents, $originalProductSelections)
-    : $storedPriceNumber;
+// Current event prices are for future sales, not a recalculation of this saved transaction.
+$computedTotalNumber = $storedPriceNumber;
 $computedTotalText = format_price($computedTotalNumber);
 $storedVsComputedMismatch = abs($computedTotalNumber - $storedPriceNumber) > 0.009;
 
@@ -387,30 +389,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($mode === 'edit') && (($_POST['act
             ];
         }
 
-        // Recalculate components_total from the preserved product selections, and keep class/base price unchanged.
-        $basePrice = price_to_number($meta['base_price'] ?? 0);
-        $componentsTotal = 0.0;
-        foreach ($entryComponents as $component) {
-            $compId = (int)($component['id'] ?? 0);
-            if ($compId <= 0) {
-                continue;
-            }
-            $ctype = (string)($component['type'] ?? 'product');
-            if ($ctype !== 'product') {
-                continue;
-            }
-            $p = price_to_number($component['price_override'] ?? $component['price'] ?? 0);
-            if ($p === 0.0) {
-                continue;
-            }
-            $isRequired = !empty($component['is_required']);
-            $inputKind = (string)($component['input_kind'] ?? 'checkbox');
-            $quantity = max(0, (int)($originalProductSelections[$compId] ?? 0));
-            $isSelected = $isRequired || $quantity > 0;
-            if ($isSelected) {
-                $componentsTotal += $inputKind === 'quantity' ? ($p * max(1, $quantity)) : $p;
-            }
-        }
+        // Preserve financial component snapshots when editing non-financial entry details.
+        $componentsTotal=price_to_number($meta['components_total']??0);
 
         $newMeta = $meta;
         $newMeta['rider_name'] = $riderName;

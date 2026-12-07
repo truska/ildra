@@ -58,17 +58,16 @@ through its existing admin editor:
 
 1. Check the attendee form profile and current ticket pricing. Retain **Adult
    Awards Dinner (£25)**. Give adult and child rows unique stable codes where
-   the existing pricing-lock workflow permits it.
+   configuring future ticket prices.
 2. Enable the adult Starter/Main/Dessert components as appropriate, set their
    existing required flags and option lists, and restrict each to the adult
    ticket. Shared choices can retain the all-ticket default.
 3. **The Child’s Dinner price is confirmed as £11.90.** If the event already has
-   a booking, leave its existing pricing table locked. Use **Add a new ticket**
+   a booking, its future catalogue remains editable. You can also use **Add a new ticket**
    below the main event editor: code `CHILD`, name `Child's Dinner`, price `11.90`.
    Click **Add ticket**, then assign the child menu in Entry Form and save normally.
    Configure while attendee entries are not being accepted, so the new ticket
-   is not offered before its menu is ready. Existing bookings still keep the
-   pricing lock even when the event is temporarily Draft.
+   is not offered before its menu is ready. Existing bookings retain their saved ticket prices and menus.
    Child menu details and any age rule remain to be supplied; this feature does
    not invent them or implement an age limit.
 4. Save and reopen the editor to check the persisted ticket restrictions. Then
@@ -141,10 +140,10 @@ transaction, locks the event, checks its persisted attendee profile, then checks
 all current ticket names/codes for duplicates. It appends a new auto-ID row and
 updates only the event’s legacy fallback list, preserving its existing entries.
 It never updates/deletes existing pricing rows or booking records. The append and
-legacy update commit together; a failure rolls both back. The normal pricing
-replacement function and locks remain unchanged, including ride protection.
+legacy update commit together; a failure rolls both back. The main pricing editor now also supports future price changes and withdrawals
+after bookings; see MASTER_RIDE_PRICING.md. Saved bookings remain unchanged.
 
-The add form is separate from Save event and from the disabled pricing fieldset.
+The add form is separate from Save event and from the main pricing fieldset.
 A new ticket is saved first, then becomes available in menu applicability controls
 on reload. Duplicate submissions are rejected by name/code after taking the same
 event lock. A legacy-only event with fallback prices but no canonical pricing
@@ -160,5 +159,5 @@ php scripts/test_master_ride_pricing.php
 
 Tests use connection-local temporary tables: a booked event, an open event, the
 £11.90 ticket, unchanged original IDs/full rows and booking snapshots, duplicate
-and forged-edit rejection, rollback, legacy fallback preservation and ride locks.
+and forged-edit rejection, rollback, legacy fallback preservation and flexible ride pricing.
 No staging data or real prices are changed by the tests.

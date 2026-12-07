@@ -703,6 +703,24 @@ function entry_components_summary(array $metadata, bool $paidOnly = false): stri
     return implode(', ', $parts);
 }
 
+/** Keep an existing entry's class visible and priced from its snapshot, even after withdrawal. */
+function saved_entry_class_options(array $metadata,array $options,?float $storedPrice=null): array
+{
+    $code=trim((string)($metadata['class_code']??''));$label=trim((string)($metadata['class_label']??''));$id=(int)($metadata['pricing_row_id']??0);
+    if($code===''&&$label==='')return $options;
+    $match=null;
+    foreach($options as $index=>$option){
+        $same=$id>0?(int)($option['pricing_row_id']??$option['row_id']??0)===$id:($code!==''&&(string)($option['code']??'')===$code&&(!isset($metadata['is_member_price'])||!empty($metadata['is_member_price'])===!empty($option['is_member_price'])));
+        if($same){$match=$index;break;}
+    }
+    $saved=$match!==null?$options[$match]:[];
+    $base=array_key_exists('base_price',$metadata)?price_to_number($metadata['base_price']):($storedPrice!==null?max(0,$storedPrice-price_to_number($metadata['components_total']??0)-price_to_number($metadata['late_entry_fee']??0)):price_to_number($saved['price_raw']??$saved['price']??0));
+    $saved=array_replace($saved,['value'=>$id>0?(string)$id:($code?:$label),'pricing_row_id'=>$id?:null,'row_id'=>$id,'code'=>$code?:$label,'label'=>$label?:$code,'price_raw'=>$base,'price'=>format_price($base)]);
+    foreach(['is_member_price','is_junior_ride','class_group','rider_eligibility'] as $field)if(array_key_exists($field,$metadata))$saved[$field]=$metadata[$field];
+    if($match!==null)unset($options[$match]);
+    array_unshift($options,$saved);return array_values($options);
+}
+
 /**
  * @return array<int, array{name:string,ticket:string,choices:array<int,string>,ticket_price:?float,total:?float}>
  */

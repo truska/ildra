@@ -449,3 +449,19 @@ retain the existing Adult Awards Dinner price **£25**. Configure while entries
 are not accepting new attendees, then restore publication when menus are ready.
 This does not modify existing ticket IDs/prices, booking snapshots or ride locks.
 See [the full deployment/configuration guide](TICKET_MENU_COMPONENTS.md).
+
+
+## Flexible event pricing — 7 December 2026
+
+Source-only update; no schema/data migration. Take the usual backup and pull the
+approved development commit with `git pull --ff-only`. Pricing rows now retain
+their IDs across edits, and withdrawal disables them for future sales. All
+withdrawn rows must leave no public entry options. Existing baskets/bookings
+retain saved labels and amounts. No real catalogue records are changed by tests.
+
+Before release, verify an authorised test event can add, reprice, withdraw and
+restore a distance after opening/bookings; check its original booking still
+shows the original class and total. The event-type identity guard is retained.
+Checks: `php scripts/tests/attendee_ticket_additions.php`,
+`php scripts/test_master_ride_pricing.php --render-fixture`,
+`node scripts/tests/master_ride_pricing.cjs`, and attendee-menu/ride-entry regressions.

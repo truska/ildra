@@ -268,6 +268,7 @@ if ($item && $pdo) {
             }
         }
     }
+    $classOptions=saved_entry_class_options($meta,$classOptions,price_to_number($item['price']??0));
     $selectedPricingRowId = (int)($meta['pricing_row_id'] ?? 0);
     $selectedClassCode = (string)($meta['class_code'] ?? '');
     $selectedIsMember = !empty($meta['is_member_price']);

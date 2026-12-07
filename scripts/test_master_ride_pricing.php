@@ -96,13 +96,14 @@ $forged=$draftRows;$forged[0]['price']='0.01';
 $preserved=preserveRideEventSnapshotRows($draftRows,$forged,['id'.$draftRows[0]['id']]);
 rideCheck($preserved[0]['price']==='8.55','Ordinary draft edit rewrote its price snapshot');
 rideCheck(copyPricingSchemeToEvent($pdo,11,901),'Draft reapply failed');
-rideCheck(fetchEventPricingRows($pdo,901)[0]['price']==='21.00','Draft did not get current master price on explicit reapply');
-$draftRows=fetchEventPricingRows($pdo,901);$forged=$draftRows;$forged[0]['price']='0.01';
+rideCheck(array_values(array_filter(fetchEventPricingRows($pdo,901),static fn($r)=>!empty($r['enabled'])))[0]['price']==='21.00','Draft did not get current master price on explicit reapply');
+$draftRows=array_values(array_filter(fetchEventPricingRows($pdo,901),static fn($r)=>!empty($r['enabled'])));$forged=$draftRows;$forged[0]['price']='0.01';
 rideCheck(resolveRideSchemeEventRows($pdo,11,$forged)[0]['price']==='21.00','Forged event price accepted during template apply');
 $duplicated=buildDuplicatedEventPricingRows($pdo,['id'=>901,'event_type_id'=>7]);
-rideCheck($duplicated[0]['price']==='21.00' && $duplicated[1]['rider_eligibility']==='junior','New duplicate lost current rates/eligibility');
+rideCheck(eventPricingComparableRows($duplicated)===eventPricingComparableRows(fetchEventPricingRows($pdo,901)) && !isset($duplicated[0]['id']),'New duplicate lost current rates/eligibility');
 $openBefore=fetchEventPricingRows($pdo,900);
-rideCheck(!copyPricingSchemeToEvent($pdo,11,900),'Open event accepted template reapply');
+rideCheck(copyPricingSchemeToEvent($pdo,11,900),'Open event rejected template reapply');
+$openBefore=fetchEventPricingRows($pdo,900);
 rideCheck(!replaceEventPricingRows($pdo,900,fetchEventPricingRows($pdo,901),true),'Initial-price flag bypassed an existing event snapshot');
 rideCheck(fetchEventPricingRows($pdo,900)===$openBefore,'Open prices or row IDs changed');
 rideCheck(replaceEventPricingRows($pdo,900,$openBefore),'Unchanged open rows rejected');
@@ -127,7 +128,8 @@ rideCheck(eventPricingLocked($pdo,900),'Withdrawn entry failed to protect histor
 $pdo->exec("UPDATE events SET status='draft',entry_open_at=NOW()+INTERVAL 10 DAY WHERE id=900");
 rideCheck(eventPricingLocked($pdo,900),'Unpublishing bypassed protection for a received entry');
 $changedRows=$protectedRows;$changedRows[0]['price']='999.00';
-rideCheck(!replaceEventPricingRows($pdo,900,$changedRows),'Received entry allowed changing prices');
+rideCheck(replaceEventPricingRows($pdo,900,$changedRows),'Received entry blocked future price changes');
+$protectedRows=fetchEventPricingRows($pdo,900);
 $alerts=[];$copyId=copyPricingScheme($pdo,22,$alerts);
 rideCheck($copyId!==null && !$alerts && count(fetchPricingSchemeRows($pdo,$copyId))===2,'Scheme copy lost master selections');
 $alerts=[];$saved=savePricingScheme($pdo,['name'=>'Synthetic Selection Edited','event_type_ids'=>[7],'master_class_ids'=>[$juniorId],'row_price'=>['0.01']],$alerts,22);
@@ -161,15 +163,16 @@ if(in_array('--render-fixture',$argv,true)) {
     $source=file_get_contents(dirname(__DIR__).'/admin/event_edit.php');
     $sectionStart=strpos($source,'        <div class="section-card">'."\n".'            <div class="section-title">Classes &amp; Pricing</div>');
     $sectionEnd=strpos($source,'        <div class="section-card">'."\n".'            <div class="section-title">Event limits</div>',$sectionStart);
-    $protectStart=strrpos($source,'<?php if(ridePricingReady($pdo)): ?><script>');
-    $protectEnd=strpos($source,'<?php admin_layout_end();',$protectStart);
+    $protectStart=strpos($source,'        // Pricing rows editor');
+    $protectEnd=strpos($source,'        // UX: event type change',$protectStart);
+    $defaultPricingRowsByType=[];$defaultPricingSchemeIdsByType=[];
     $eventPricingRows=fetchEventPricingRows($pdo,901);
     $pricingSchemeOptions=[['id'=>11,'name'=>'Synthetic Master','event_type_ids'=>[7]]];
     foreach([false,true] as $pricingLocked){
         ob_start();
         echo '<!doctype html><html><meta charset="utf-8"><form><select name="event_type_id"><option value="7">Ride</option></select>';
         eval('?>'.substr($source,$sectionStart,$sectionEnd-$sectionStart));
-        eval('?>'.substr($source,$protectStart,$protectEnd-$protectStart));
+        echo '<script>(()=>{';eval('?>'.substr($source,$protectStart,$protectEnd-$protectStart));echo '})();</script>';
         echo '</form></html>';
         file_put_contents('/tmp/master-ride-event-'.($pricingLocked?'locked':'draft').'.html',ob_get_clean());
     }
@@ -229,5 +232,5 @@ rideCheck(saveEvent($pdo,$feeData,$feeAlerts)!==false,'Recorded-entry late fee e
 rideCheck((float)$pdo->query('SELECT late_entry_fee FROM events WHERE id=900')->fetchColumn()===0.0,'Removing late fee discarded');
 rideCheck(fetchEventPricingRows($pdo,900)===$lockedRows,'Recorded-entry fee edit changed class prices');
 $forged=$lockedRows;$forged[0]['price']='0.01';
-rideCheck(!replaceEventPricingRows($pdo,900,$forged),'Late fee exception unlocked class pricing');
-echo "Late-entry fee editable for open/recorded-entry events; zero fee and class-price protection passed. Temporary tables only.\n";
+rideCheck(replaceEventPricingRows($pdo,900,$forged),'Booked event blocked future class pricing');
+echo "Late-entry fee editable for open/recorded-entry events; zero fee and flexible future class pricing passed. Temporary tables only.\n";

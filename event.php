@@ -250,7 +250,7 @@ if ($eventPricingRows) {
         ];
     }
 }
-if (!$classOptions) {
+if (!$eventPricingRows) {
     $classesDecoded = json_decode((string)($event['classes_offered'] ?? ''), true);
     if (is_array($classesDecoded)) {
         foreach ($classesDecoded as $cls) {
@@ -495,6 +495,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                 'is_member_price' => $selectedClass['is_member_price'] ?? null,
                 'is_foreign_recognition_price' => $useForeignRecognitionPrice,
                 'is_junior_ride' => $selectedClass['is_junior_ride'] ?? null,
+                'rider_eligibility' => $selectedClass['rider_eligibility'] ?? null,
                 'class_group' => $selectedClassGroup,
                 'rider_name' => $riderName,
                 'contact_email' => $contactEmail,

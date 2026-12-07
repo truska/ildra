@@ -1719,54 +1719,61 @@ function fetchEventPricingRows(?PDO $pdo, int $eventId): array
     }
 }
 
+/** Update the future catalogue in place; omitted rows are withdrawn, never deleted. */
 function replaceEventPricingRows(?PDO $pdo, int $eventId, array $rows, bool $initialPricing = false): bool
 {
-    if (!$pdo || $eventId <= 0) {
-        return false;
-    }
+    if (!$pdo || $eventId<=0 || ($initialPricing&&!$rows)) return false;
     ensureEventPricingTables($pdo);
     try {
         $pdo->beginTransaction();
-        $eventLock=$pdo->prepare('SELECT id FROM events WHERE id=:id FOR UPDATE');
-        $eventLock->execute([':id'=>$eventId]);
-        if(!$eventLock->fetchColumn()){$pdo->rollBack();return false;}
-        $existing=$pdo->prepare('SELECT * FROM event_pricing_rows WHERE event_id=:id ORDER BY sort_order,id');
-        $existing->execute([':id'=>$eventId]);$existingRows=$existing->fetchAll();
-        if($initialPricing && $existingRows){$pdo->rollBack();return false;}
-        if(!$initialPricing && eventPricingLocked($pdo,$eventId)){
-            // Never replace price rows/IDs while entries are open or recorded entries exist.
-            $unchanged=eventPricingComparableRows($existingRows)===eventPricingComparableRows($rows);
-            $pdo->commit();return $unchanged;
+        $lock=$pdo->prepare('SELECT id,classes_offered FROM events WHERE id=? FOR UPDATE');$lock->execute([$eventId]);$eventSnapshot=$lock->fetch(PDO::FETCH_ASSOC);
+        if(!$eventSnapshot){$pdo->rollBack();return false;}
+        $stmt=$pdo->prepare('SELECT * FROM event_pricing_rows WHERE event_id=? ORDER BY sort_order,id');$stmt->execute([$eventId]);$existing=$stmt->fetchAll(PDO::FETCH_ASSOC);
+        if($initialPricing&&($existing||eventPricingHasEntries($pdo,$eventId))){$pdo->rollBack();return false;}
+        $byId=[];foreach($existing as $saved)$byId[(int)$saved['id']]=$saved;
+        $kept=[];
+        foreach($rows as $row){
+            $id=(int)($row['id']??0);
+            if($id>0&&!isset($byId[$id]))throw new RuntimeException('Pricing row belongs to another event.');
+            if(!$id){
+                // Template rows have no event IDs: reuse a uniquely matching ticket/class.
+                $key=mb_strtolower(trim((string)($row['class_code']??'')))?:mb_strtolower(trim((string)($row['class_name']??'')));
+                $matches=array_filter($existing,static function($old)use($key,$row,$kept){
+                    if(isset($kept[(int)$old['id']]))return false;
+                    $oldKey=mb_strtolower(trim((string)($old['class_code']??'')))?:mb_strtolower(trim((string)($old['class_name']??'')));
+                    return $oldKey===$key&&!empty($old['is_member_price'])===!empty($row['is_member_price']);
+                });
+                if(count($matches)>1)$matches=array_filter($matches,static fn($old)=>!empty($old['is_junior_ride'])===!empty($row['is_junior_ride'])&&($old['rider_eligibility']??'senior')===($row['rider_eligibility']??'senior')&&($old['class_group']??'')===($row['class_group']??''));
+                if(count($matches)>1)throw new RuntimeException('Ambiguous template class; edit its existing row instead.');
+                if($matches)$id=(int)reset($matches)['id'];
+            }
+            if($id&&isset($kept[$id]))throw new RuntimeException('Duplicate pricing row.');
+            $name=trim((string)($row['class_name']??''));$price=(float)($row['price']??0);
+            $foreign=($row['foreign_recognition_price']??'')===''?null:(float)$row['foreign_recognition_price'];
+            if($name===''||mb_strlen($name)>190||!is_finite($price)||$price<0||$price>99999999.99||($foreign!==null&&(!is_finite($foreign)||$foreign<0||$foreign>99999999.99)))throw new RuntimeException('Invalid pricing row.');
+            $params=['event_id'=>$eventId,'sort_order'=>max(0,(int)($row['sort_order']??0)),'class_name'=>$name,
+                'class_code'=>trim((string)($row['class_code']??''))?:null,'class_group'=>strtoupper(trim((string)($row['class_group']??'')))?:null,
+                'price'=>number_format($price,2,'.',''),'foreign_recognition_price'=>$foreign===null?null:number_format($foreign,2,'.',''),
+                'is_member_price'=>!empty($row['is_member_price'])?1:0,'is_junior_ride'=>!empty($row['is_junior_ride'])?1:0,
+                'rider_eligibility'=>in_array($row['rider_eligibility']??'',['all','junior','senior'],true)?$row['rider_eligibility']:(!empty($row['is_junior_ride'])?'junior':'senior'),'enabled'=>!empty($row['enabled'])?1:0];
+            if($id){
+                if(eventPricingComparableRows([$byId[$id]])!==eventPricingComparableRows([$params])){
+                    $assignments=implode(',',array_map(static fn($field)=>"`$field`=:$field",array_keys($params)));
+                    $pdo->prepare('UPDATE event_pricing_rows SET '.$assignments.',updated_at=NOW() WHERE id=:id AND event_id=:owner_event')->execute($params+['id'=>$id,'owner_event'=>$eventId]);
+                }
+            }else{
+                $columns=implode(',',array_keys($params));$values=implode(',',array_map(static fn($field)=>':'.$field,array_keys($params)));
+                $pdo->prepare('INSERT INTO event_pricing_rows('.$columns.',created_at,updated_at) VALUES('.$values.',NOW(),NOW())')->execute($params);$id=(int)$pdo->lastInsertId();
+            }
+            $kept[$id]=true;
         }
-        if($initialPricing && eventPricingHasEntries($pdo,$eventId)){$pdo->rollBack();return false;}
-        $pdo->prepare("DELETE FROM event_pricing_rows WHERE event_id = :eid")->execute([':eid' => $eventId]);
-        $ins = $pdo->prepare("
-            INSERT INTO event_pricing_rows (event_id, sort_order, class_name, class_code, class_group, price, foreign_recognition_price, is_member_price, is_junior_ride, rider_eligibility, enabled, created_at, updated_at)
-            VALUES (:eid, :sort_order, :class_name, :class_code, :class_group, :price, :foreign_recognition_price, :is_member_price, :is_junior_ride, :rider_eligibility, :enabled, NOW(), NOW())
-        ");
-        foreach ($rows as $row) {
-            $ins->execute([
-                ':eid' => $eventId,
-                ':sort_order' => (int)($row['sort_order'] ?? 0),
-                ':class_name' => (string)($row['class_name'] ?? ''),
-                ':class_code' => ($row['class_code'] ?? null) !== '' ? $row['class_code'] : null,
-                ':class_group' => ($row['class_group'] ?? null) !== '' ? strtoupper(trim((string)$row['class_group'])) : null,
-                ':price' => (float)($row['price'] ?? 0),
-                ':foreign_recognition_price' => ($row['foreign_recognition_price'] ?? null) !== null && $row['foreign_recognition_price'] !== '' ? (float)$row['foreign_recognition_price'] : null,
-                ':is_member_price' => !empty($row['is_member_price']) ? 1 : 0,
-                ':is_junior_ride' => !empty($row['is_junior_ride']) ? 1 : 0,
-                ':rider_eligibility' => in_array(($row['rider_eligibility'] ?? ''), ['all', 'junior', 'senior'], true) ? $row['rider_eligibility'] : (!empty($row['is_junior_ride']) ? 'junior' : 'senior'),
-                ':enabled' => !empty($row['enabled']) ? 1 : 0,
-            ]);
-        }
-        $pdo->commit();
-        return true;
-    } catch (PDOException $e) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-        return false;
-    }
+        foreach($existing as $old)if(!isset($kept[(int)$old['id']])&&!empty($old['enabled']))$pdo->prepare('UPDATE event_pricing_rows SET enabled=0,updated_at=NOW() WHERE id=? AND event_id=?')->execute([$old['id'],$eventId]);
+        // Keep the legacy fallback in the same transaction, so withdrawal cannot leave stale sales options.
+        $stmt=$pdo->prepare('SELECT * FROM event_pricing_rows WHERE event_id=? AND enabled=1 ORDER BY sort_order,id');$stmt->execute([$eventId]);$classes=[];
+        foreach($stmt->fetchAll(PDO::FETCH_ASSOC) as $current)if(empty($current['is_member_price']))$classes[]=['code'=>trim((string)($current['class_code']??''))?:$current['class_name'],'label'=>$current['class_name'],'price'=>format_price($current['price'])];
+        if(json_decode((string)($eventSnapshot['classes_offered']??''),true)!==$classes)$pdo->prepare('UPDATE events SET classes_offered=?,updated_at=NOW() WHERE id=?')->execute([json_encode($classes,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$eventId]);
+        $pdo->commit();return true;
+    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();return false;}
 }
 
 function copyPricingSchemeToEvent(?PDO $pdo, int $schemeId, int $eventId): bool
@@ -1914,7 +1921,6 @@ function parseEventPricingRowsFromPost(array $data, array &$alerts): array
         return [];
     }
     $rows = [];
-    $hasEnabledPrice = false;
 
     // Use row keys rather than positional indexes so the UI can safely add/remove rows
     // and checkbox fields (which are omitted when unchecked) don't shift alignment.
@@ -1939,15 +1945,17 @@ function parseEventPricingRowsFromPost(array $data, array &$alerts): array
         $riderEligibility = (string)($rowEligibility[$key] ?? ($isJuniorRide ? 'junior' : 'senior'));
         if (!in_array($riderEligibility, ['all', 'junior', 'senior'], true)) $riderEligibility = 'senior';
         $enabled = !empty($rowEnabled[$key]) ? 1 : 0;
-        $price = price_to_number((string)($rowPrices[$key] ?? '0'));
-        $foreignPriceRaw = trim((string)($rowForeignPrices[$key] ?? ''));
+        $priceRaw=is_scalar($rowPrices[$key]??null)?trim((string)$rowPrices[$key]):'';
+        $foreignPriceRaw=is_scalar($rowForeignPrices[$key]??null)?trim((string)$rowForeignPrices[$key]):'';
+        if(mb_strlen($className)>190||!preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D',$priceRaw)||($foreignPriceRaw!==''&&!preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D',$foreignPriceRaw))){
+            $alerts[]=['type'=>'danger','message'=>'Pricing rows need a name of up to 190 characters and non-negative prices with up to two decimal places.'];return [];
+        }
+        $price = price_to_number($priceRaw);
         $foreignRecognitionPrice = $foreignPriceRaw === '' ? null : price_to_number($foreignPriceRaw);
         $classGroup = strtoupper(trim((string)($rowGroups[$key] ?? '')));
         if (mb_strlen($classGroup) > 32) $classGroup = mb_substr($classGroup, 0, 32);
-        if ($enabled) {
-            $hasEnabledPrice = true;
-        }
         $rows[] = [
+            'id' => preg_match('/^id(\d+)$/D',(string)$key,$idMatch)?(int)$idMatch[1]:0,
             'sort_order' => $sortOrder,
             'class_name' => $className,
             'class_code' => $classCode,
@@ -1963,10 +1971,6 @@ function parseEventPricingRowsFromPost(array $data, array &$alerts): array
 
     if (!$rows) {
         $alerts[] = ['type' => 'danger', 'message' => 'Add at least one pricing row.'];
-        return [];
-    }
-    if (!$hasEnabledPrice) {
-        $alerts[] = ['type' => 'danger', 'message' => 'Enable at least one class so the public entry form can offer a class choice.'];
         return [];
     }
     return $rows;
@@ -5776,16 +5780,7 @@ function buildDuplicatedEventPricingRows(?PDO $pdo, array $sourceEvent): array
         $schemeRows = fetchPricingSchemeRows($pdo, $schemeId);
     }
 
-    if (ridePricingReady($pdo) && in_array($eventTypeId,rideTypeIds($pdo),true)) {
-        if (!$sourceRows) return array_map(static fn($row)=>array_merge($row,['enabled'=>1]),$schemeRows);
-        $masters=array_values(array_filter(fetchMasterRideClasses($pdo),static fn($row)=>(bool)$row['is_active']));
-        $rows=[];
-        foreach($sourceRows as $row){
-            $master=matchMasterRideClass($row,$masters);
-            $master['sort_order']=$row['sort_order'];$master['enabled']=$row['enabled'];$rows[]=$master;
-        }
-        return $rows;
-    }
+    if ($sourceRows) return array_map(static function($row){unset($row['id'],$row['event_id'],$row['created_at'],$row['updated_at']);return $row;},$sourceRows); // Copy local overrides with new event-owned identities.
 
     $buildKeys = static function (array $row): array {
         $code = mb_strtolower(trim((string)($row['class_code'] ?? '')));
