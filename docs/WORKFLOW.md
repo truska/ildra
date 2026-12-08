@@ -535,8 +535,9 @@ in temporary tables only; no real settings, emails or accounts are changed.
 ## 30. People and Horses archives
 
 Admin → Archives appends People and Horses after Venues. Existing
-`is_archived` flags supply the lists; records also remain visible through the
-existing People/Horses status filters. No data/schema migration is required.
+`is_archived` flags supply the lists. Archived People are excluded from the main
+People listing and managed through Archives → People. The Horses listing retains
+its existing status filters. No data/schema migration is required.
 Admin, Superadmin and Developer can restore or permanently delete archived
 records. Manager retains existing operational editors but has no archive-purge
 access. Restore requires an active managing login. Purge requires typing exactly
@@ -1366,3 +1367,35 @@ end, subjects with no renewed coverage drop out through the existing expiry rule
 multiple people/horses, future pending purchases, January expiry and empty states.
 A read-only check of Emma's records confirms one active membership and two
 covered horses. No database records were changed by this display correction.
+
+
+## 31. User archives and combined account cleanup
+
+Admin → Archives → Users lists archived logins, which are excluded from the
+main Users listing. It uses the existing archive permissions, filters, pagination,
+restore confirmation and typed `DELETE` confirmation. No schema migration is
+required. Restoring reactivates only the login, leaving People archived and old
+onboarding invitations revoked.
+
+Permanent deletion can remove an archived standard login alone, or together with
+its sole archived Person when their nonblank email addresses match (case-insensitive,
+trimmed). Additional People, mismatched email or any owned horse (including archived
+horses) block deletion: clear those records first. Protected/admin logins and the
+operator's own login cannot be purged. People history/dependency checks remain in
+force; the matching user's own migration enrolment is the only Person-reference
+exception, removed as part of the same transaction. Other enrolments still block.
+
+User reference checks inspect installed column conventions and foreign keys,
+plus persisted basket/booking/finance/coupon/campaign JSON. Financial, event,
+membership, sharing, legacy-backup and other operational references block deletion
+and show reasons. Only authentication tokens and the selected user's invitations/
+enrolment are automatically removed. Historical record notes and audit snapshots
+are retained. The checks repeat under transaction locks before deletion; failure
+rolls everything back. A successful purge releases `users.email` for registration.
+The People archive links to Users for combined cleanup.
+
+Verification: `php scripts/tests/user_archives.php` shadows all installed tables;
+it checks matching/mismatched ownership, other People/horses, active/protected/role/
+confirmation guards, late history references, atomic combined cleanup, notes,
+restore and re-registration with the deleted email. No real accounts or email
+were changed. This is manual cleanup, not a scheduled 90-day purge.

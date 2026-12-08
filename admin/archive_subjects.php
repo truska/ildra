@@ -13,6 +13,7 @@ $subjectTable=admin_table_prepare(fetchArchivedSubjects($pdo,$activeTab),$subjec
 ?>
 <h3 class="h5">Archived <?php echo h($activeTab); ?></h3>
 <p class="text-muted">Restore returns the record to the active list. Permanently Delete removes only this archived record and cannot be undone. The managing login account is retained.</p>
+<?php if($activeTab==='people'): ?><p class="text-muted small">To delete a matching archived login and its sole archived Person together, use <a href="archives.php?tab=users">Archives → Users</a>. Other People and all horses must be cleared first.</p><?php endif; ?>
 <p class="text-muted small">Deletion is blocked while memberships, logbooks, bookings, baskets, results, sharing, onboarding or other linked records remain. The reason is shown beside the record. Historical notes and audit records are retained.</p>
 <div class="card-soft p-3">
 <form method="get" id="subject-archive-filters" class="text-end mb-2"><input type="hidden" name="tab" value="<?php echo h($activeTab); ?>"><button class="btn btn-sm btn-outline-secondary">Filter</button> <a class="btn btn-sm btn-link" href="archives.php?tab=<?php echo h($activeTab); ?>">Clear</a></form>

@@ -339,3 +339,21 @@ Private before-images are saved in
 `../private/import-workspace-backups/ride-updates-on-20261208-144005-2e4657f0c0.json`
 (mode 600). Every other identity field (except normal updated timestamps) and all
 other tables were checked unchanged. No emails, campaigns or invitations ran.
+
+## Full repeat rehearsal including matching opening balances — 8 December 2026
+
+The authorized end-to-end development rehearsal completed successfully after the
+latest form/count fixes. Clear-out, 733-row users/People import and approved
+59-horse import ran in order, with the obsolete horse receipt privately archived
+only after verifying its targets had been deleted. Membership numbering is ready
+at 1001; all imported numbers are unset. The horse counter stayed 1002 to avoid
+reusing a number allocated during the preceding test.
+
+The user added opening balances as the final step, limited to emails present in
+the refreshed accounts. Of the reviewed original 41 rows, 37 were imported into
+the pending register (£708 credit/£51 debit), and 4 unmatched rows were skipped.
+The existing confirmation/allocation flow is retained; no ledger or user-credit
+rows were created. Private selected/skipped delivery records and backup/verification
+artifacts are in `../private/launch-rehearsals/20261208-155859-d1c02001/`.
+See GO_LIVE_RUNBOOK.md for the full execution record and backup references.
+No emails, invitations, new purchases or staging operations were run.

@@ -32,7 +32,7 @@ function archivedSubjectJsonReferences(mixed $value, array $keys, int $id): bool
 }
 
 /** Schema metadata supplies identifiers; request values never select tables/columns. */
-function archivedSubjectPurgeBlockers(PDO $pdo, string $type, int $id): array
+function archivedSubjectPurgeBlockers(PDO $pdo, string $type, int $id, int $purgingUser=0): array
 {
     $table=archivedSubjectTable($type);
     $entity=$type==='people'?'person':'horse';
@@ -60,7 +60,8 @@ function archivedSubjectPurgeBlockers(PDO $pdo, string $type, int $id): array
     foreach ($references as $related=>$names) {
         foreach (array_keys($names) as $column) {
             $quotedTable=str_replace('`','``',$related);$quotedColumn=str_replace('`','``',$column);
-            $s=$pdo->prepare("SELECT `$quotedColumn` FROM `$quotedTable` WHERE `$quotedColumn`=? LIMIT 1".$lock);$s->execute([$id]);
+            $ignoreOwnEnrolment=$purgingUser>0 && $related==='migration_enrolments' && $column==='person_id';
+            $s=$pdo->prepare("SELECT `$quotedColumn` FROM `$quotedTable` WHERE `$quotedColumn`=?".($ignoreOwnEnrolment?' AND user_id<>?':'')." LIMIT 1".$lock);$s->execute($ignoreOwnEnrolment?[$id,$purgingUser]:[$id]);
             if ($s->fetchColumn()!==false) { $blockers[]='Linked records remain in '.str_replace('_',' ',$related).'.'; break; }
         }
     }

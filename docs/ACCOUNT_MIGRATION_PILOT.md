@@ -1,5 +1,79 @@
 # Account migration email and setup pilot
 
+## Current invitation/reminder policy — 8 December 2026
+
+This supersedes the historical seven-day/replacement-link notes below.
+New invitations last **90 days from the original send** internally. Outgoing
+wording is controlled by the saved template; no deadline, expiry timestamp or
+recovery instructions are appended to the email. Reminders copy the
+original logged email (subject/HTML/text) and preserve its link, token hash and
+expiry. Reminder success updates Last emailed only; failure never revokes an
+otherwise valid original link. Already-issued invitations retain their original
+expiry rather than being silently extended. Email history supplies the original
+message: retain those rows for the invitation window. Missing/mismatched original
+email content stops a resend for review; the system never guesses a token.
+
+Admin → Onboarding/Account migration now has **Resend emails to anyone who has
+not onboarded**. This opens a preview for previously invited unfinished accounts,
+filtered by **Last emailed at least this many days ago** (default 5; 0–90 allowed).
+Up to 100 eligible reminders are selected oldest-first. Repeat previews/sends for
+further eligible batches. Completed/closed accounts, cancelled/expired links and
+uncertain deliveries are excluded; malformed account/Person mappings still need
+review. Initial not-yet-emailed invitations also use batches of up to 100. Manual
+selections above 100 remain rejected. No recurring schedule is enabled.
+
+Reminders require the same Developer/Superadmin access, CSRF, reviewed preview,
+recipient snapshot, campaign revision and direct/redirect delivery checks as
+initial sends. Previews render the original message for a reminder, with its
+bearer token replaced by an inactive preview value. No send occurs on viewing.
+**Cancel invitation** revokes the account's outstanding setup links and removes
+it from reminders without deleting its account, progress, People, horses or
+purchases. Cancelling is distinct from the development-only Reset Onboarding.
+
+Unavailable/expired/used setup links now show clear Login and Reset password
+instructions. For an invited account whose setup is incomplete, the second login
+screen removes Email Sign In and makes Reset password prominent. Issuance and
+consumption of email sign-in tokens are also blocked until that setup completes.
+Normal, completed accounts retain their existing sign-in methods.
+
+A successful password reset uses the usual one-hour, single-use reset token and
+credential/session revocation. For an unfinished invited account it records the
+password as set, then asks only for login-name confirmation to complete setup.
+It does not ask for a second password or manufacture confirmation of People,
+horse details or preferences. Existing contact/booking data is unchanged.
+
+The campaign editor supports `{{leave_ildra}}`, expanding to “If you do not want
+to stay on the ILDRA system click here.” with only “click here” linked to that
+recipient's invitation plus `decline=1`. Insert the tag into the saved email;
+source deployment does not overwrite an edited campaign. Reminders retain the
+original saved message, so add the tag before the initial invitation round.
+
+Opening this link only displays confirmation. Explicit confirmation archives the
+ordinary user's account and imported Person, disables their email preferences,
+records “Rejected at onboarding” notes and revokes invitations/auth tokens.
+Unfinished setup can opt out even after opening the original invitation;
+completed, expired or revoked invitations cannot archive an account. Existing
+protected-account, ownership, CSRF and confirmation safeguards remain in place.
+Manual user archive also marks unfinished onboarding declined and revokes links;
+neither case can receive further onboarding reminders.
+
+There is no new schema, automatic expiry-extension, account deletion or automatic
+email schedule. Link expiry does not delete accounts; password recovery remains
+available afterwards. Test opt-out with `php scripts/tests/onboarding_opt_out.php`;
+all writes are isolated in temporary tables and email delivery is simulated.
+
+Validation: `php scripts/tests/onboarding_reminders.php /tmp/<fixture-directory>`
+shadows every installed table and simulates all email delivery. It covers original
+message equality, stable token/expiry, failed reminders, cancellation, timing and
+large batch selection, completed-account exclusion, pending/normal login UI,
+previously issued magic-token blocking, actual password recovery and names-only
+completion, expired-link guidance and the real admin controller. The companion
+`node scripts/tests/onboarding_reminders.cjs /tmp/<fixture-directory>` checks the
+UI on desktop/mobile fixtures. Existing session-revocation, email-origin,
+preference and migration-environment regressions pass. No real email, invitation,
+account/password or private configuration was changed during this implementation.
+
+
 Wrap-up — 26 November 2026: the single-page onboarding, reset/retest controls,
 email button placement and combined account dashboard are ready for the next
 user review. Automated checks use synthetic temporary records only. The user's
@@ -581,3 +655,14 @@ The skipped welcome/closure choices are not shown on this direct form.
 Verification: the temporary-table migration regression suite and synthetic
 browser fixtures cover invitation safety and the direct form. No real passwords,
 accounts or outgoing emails are changed by those checks.
+
+Deletion wording agreed 8 December: the confirmation says “Confirming will delete
+your record.” with a delete button. Internally the immediate action still archives
+and stops reminders. The intended operational policy is regular archive cleanup
+and deletion of accounts that have not onboarded after 90 days. This source change
+does not schedule or perform either purge. Archived email addresses remain reserved
+until the cleanup removes or releases them; expiry alone does not release them.
+
+The red confirmation button is the sole confirmation step; no checkbox is
+required. Only its CSRF-protected POST performs the archive; opening the link
+remains read-only. Invitation, ownership and copy-revision checks still apply.

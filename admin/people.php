@@ -62,6 +62,7 @@ if ($pdo) {
             AND mp.membership_year = :membership_year
             AND mp.status IN ('active', 'pending')
         LEFT JOIN membership_types mt ON mt.id = mp.membership_type_id
+        WHERE p.is_archived = 0
         ORDER BY p.last_name ASC, p.first_name ASC, p.id ASC
     ");
     $stmt->execute([':membership_year' => $membershipYear]);
@@ -83,7 +84,7 @@ $tableColumns = [
     'phone'=>['label'=>'Phone','filter'=>'text','placeholder'=>'Search phone','data_type'=>'phone'],
     'membership_type'=>['label'=>'Membership type','sortable'=>true,'filter'=>'select','options'=>$membershipTypeOptions],
     'owner'=>['label'=>'Owner (user)','field'=>'owner_email','sortable'=>true,'filter'=>'text','placeholder'=>'Search user','data_type'=>'email'],
-    'status'=>['label'=>'Status','sortable'=>true,'filter'=>'select','options'=>['active'=>'Active','archived'=>'Archived'],'value'=>static fn(array $r):string=>!empty($r['is_archived'])?'archived':'active'],
+    'status'=>['label'=>'Status','sortable'=>true,'filter'=>'select','options'=>['active'=>'Active'],'value'=>static fn(array $r):string=>!empty($r['is_archived'])?'archived':'active'],
     'actions'=>['label'=>'Actions','sortable'=>false],
 ];
 $table=admin_table_prepare($rows,$tableColumns,'name');$rows=$table['rows'];$filters=$table['filters'];$sortKey=$table['sort_key'];$sortDir=$table['sort_dir'];

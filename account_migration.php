@@ -64,7 +64,7 @@ function migrationPilotPerson(PDO $pdo, array $user): array
     return $rows[0];
 }
 
-function migrationEmailPayload(array $campaign, array $user, string $url): array
+function migrationEmailPayload(array $campaign, array $user, string $url, ?string $expiresAt=null): array
 {
     $merge = ['first_name'=>(string)$user['first_name'],'last_name'=>(string)$user['last_name'],'email'=>(string)$user['email']];
     $template = (string)$campaign['body_html'];
@@ -72,21 +72,22 @@ function migrationEmailPayload(array $campaign, array $user, string $url): array
     // TinyMCE wraps a tag on its own line in a paragraph. A button table needs a div.
     $template = preg_replace('/<p\b[^>]*>\s*(\{\{\s*setup_button\s*\}\})\s*<\/p>/i', '<div style="margin:20px 0;">$1</div>', $template) ?? $template;
     $button = email_cta_button_html($url,'Complete your account setup');
-    $html = emailCampaignMerge($template, array_map('h',$merge) + ['setup_button'=>$button]);
-    $textHtml = emailCampaignMerge($template, array_map('h',$merge) + ['setup_button'=>h('Complete your account setup: '.$url)]);
+    $leaveUrl=$url.(str_contains($url,'?')?'&':'?').'decline=1';
+    $leaveHtml='If you do not want to stay on the ILDRA system <a href="'.h($leaveUrl).'">click here</a>.';
+    $leaveText='If you do not want to stay on the ILDRA system click here: '.$leaveUrl;
+
+    $html = emailCampaignMerge($template, array_map('h',$merge) + ['setup_button'=>$button,'leave_ildra'=>$leaveHtml]);
+    $textHtml = emailCampaignMerge($template, array_map('h',$merge) + ['setup_button'=>h('Complete your account setup: '.$url),'leave_ildra'=>h($leaveText)]);
     if (!$hasButton) {
         // Existing saved templates retain their automatically appended button.
         $html .= '<div style="margin:20px 0;">'.$button.'</div>';
         $textHtml .= '<p>'.h('Complete your account setup: '.$url).'</p>';
     }
-    $notice = '<p>This personal link expires in seven days. You will set a password and confirm your login details, then finish your account setup.</p>';
-    $html .= $notice;
-    $textHtml .= $notice;
     $text = trim(html_entity_decode(strip_tags(preg_replace('/<\/(?:p|div)>|<br\s*\/?>/i',"\n",$textHtml)??$textHtml),ENT_QUOTES|ENT_HTML5,'UTF-8'));
     return ['subject'=>(string)$campaign['subject'],'html'=>$html,'text'=>$text];
 }
 
-/** Send only after an explicit reviewed POST. Resends revoke older links, preserving progress. */
+/** Send only after an explicit reviewed POST; reminders reuse the saved original email. */
 function migrationSendPilot(PDO $pdo, int $revision, callable $transport): bool
 {
     return migrationSendRecipient($pdo,$revision,(int)migrationPilotUser($pdo)['id'],$transport,true);
@@ -106,7 +107,37 @@ function migrationRequiredRedirect(PDO $pdo): string
 
 function migrationDeliveryCounts(PDO $pdo, int $uid): array
 {
-    $s=$pdo->prepare("SELECT COALESCE(SUM(sent_at IS NOT NULL),0) AS sent,COALESCE(SUM(delivery_status IN ('pending','uncertain')),0) AS uncertain,COALESCE(SUM(delivery_status='failed'),0) AS failed FROM migration_invitations WHERE user_id=?");$s->execute([$uid]);return $s->fetch();
+    $s=$pdo->prepare("SELECT COALESCE(SUM(sent_at IS NOT NULL),0) AS sent,COALESCE(SUM(delivery_status IN ('pending','uncertain')),0) AS uncertain,COALESCE(SUM(delivery_status='failed'),0) AS failed,MAX(sent_at) AS last_sent FROM migration_invitations WHERE user_id=?");$s->execute([$uid]);return $s->fetch();
+}
+
+/** The original outgoing email already contains its bearer link; never try to reverse its hash. */
+function migrationLatestInvitation(PDO $pdo, int $uid): ?array
+{
+    $s=$pdo->prepare('SELECT * FROM migration_invitations WHERE user_id=? ORDER BY id DESC LIMIT 1');$s->execute([$uid]);return $s->fetch()?:null;
+}
+
+function migrationReminderEmail(PDO $pdo, array $invitation): array
+{
+    $s=$pdo->prepare("SELECT to_email,subject,body_html,body_text,meta_json FROM email_log WHERE status='sent' AND JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(meta_json),meta_json,'{}'),'$.migration_invitation_id'))=? ORDER BY id ASC LIMIT 1");
+    $s->execute([(string)$invitation['id']]);$email=$s->fetch();
+    $meta=$email?json_decode((string)$email['meta_json'],true):null;
+    if(!$email || ($meta['kind']??'')!=='account_migration')throw new RuntimeException('The original invitation email is unavailable. Review Email history before resending.');
+    $recipient=(string)($meta['email_test_redirect']['original_to']??$email['to_email']);
+    if(strcasecmp(trim($recipient),trim($invitation['email']))!==0)throw new RuntimeException('The original invitation recipient does not match. Review Email history before resending.');
+    $matched=false;
+    foreach(['body_text','body_html'] as $field){
+        preg_match_all('/[?&]invite=([a-f0-9]{64})/D',html_entity_decode((string)$email[$field],ENT_QUOTES|ENT_HTML5,'UTF-8'),$tokens);
+        foreach($tokens[1] as $token)if(hash_equals($invitation['token_hash'],hash('sha256',$token)))$matched=true;
+    }
+    if(!$matched)throw new RuntimeException('The original invitation email does not match its saved link. Review before resending.');
+    return ['subject'=>(string)$email['subject'],'html'=>(string)$email['body_html'],'text'=>(string)$email['body_text'],'original_email'=>true];
+}
+
+function migrationCancelInvitation(PDO $pdo, array $actor, int $uid): void
+{
+    migrationAuthorizeAdmin($pdo,$actor);
+    if($uid<=0)throw new RuntimeException('Choose an account.');
+    $s=$pdo->prepare("UPDATE migration_invitations SET revoked_at=COALESCE(revoked_at,NOW()),delivery_status='cancelled' WHERE user_id=? AND revoked_at IS NULL");$s->execute([$uid]);
 }
 
 function migrationRecipientSnapshot(PDO $pdo, int $uid): string
@@ -125,21 +156,34 @@ function migrationRecipients(PDO $pdo): array
         if($state && $person && (int)$state['person_id']!==(int)$person['id'])$reason='Person mapping needs review';
         if(!empty($state['completed_at']) || ($state['current_step']??'')==='declined')$reason=$status;
         if((int)$counts['uncertain']>0)$reason='Delivery pending or uncertain; review before retrying';
-        $rows[]=['id'=>(int)$id,'role'=>$u['role'],'email'=>$u['email'],'name'=>trim($u['first_name'].' '.$u['last_name']),'person_id'=>$person?(int)$person['id']:null,'status'=>$status,'sent'=>(int)$counts['sent'],'failed'=>(int)$counts['failed'],'reason'=>$reason];
+        $latest=migrationLatestInvitation($pdo,(int)$id);
+        if($reason==='' && $latest && $latest['delivery_status']==='cancelled'){$reason='Invitation cancelled';$status='Cancelled';}
+        if($reason==='' && $counts['sent']>0 && $latest && auth_is_expired($latest['expires_at'])){$reason='Invitation expired; use password recovery';$status='Expired';}
+        $rows[]=['id'=>(int)$id,'role'=>$u['role'],'email'=>$u['email'],'name'=>trim($u['first_name'].' '.$u['last_name']),'person_id'=>$person?(int)$person['id']:null,'status'=>$status,'sent'=>(int)$counts['sent'],'failed'=>(int)$counts['failed'],'reason'=>$reason,'last_sent'=>$counts['last_sent']??null];
     }
     return $rows;
 }
 
-function migrationPreviewRecipients(PDO $pdo, string $mode, array $selected, bool $resend): array
+function migrationPreviewRecipients(PDO $pdo, string $mode, array $selected, bool $resend, int $minimumDays=0): array
 {
     foreach($selected as $id)if((!is_int($id)&&!is_string($id)) || !ctype_digit((string)$id) || (int)$id<=0)throw new RuntimeException('Invalid account selection.');
     $chosen=array_fill_keys(array_map('intval',$selected),true);$result=[];
     foreach(migrationRecipients($pdo) as $row) {
-        if($mode==='not_sent') {if($row['sent']>0 || $row['reason']!=='')continue;}
+        if($mode==='unfinished') {
+            if($row['sent']<=0 || $row['reason']!=='')continue;
+            if($minimumDays<0 || $minimumDays>90)throw new RuntimeException('Choose a reminder interval from 0 to 90 days.');
+            if($minimumDays>0 && strtotime((string)$row['last_sent'])>time()-$minimumDays*86400)continue;
+            $invitation=migrationLatestInvitation($pdo,$row['id']);
+            if(!$invitation || $invitation['revoked_at'])continue;
+            migrationReminderEmail($pdo,$invitation);
+        }
+        elseif($mode==='not_sent') {if($row['sent']>0 || $row['reason']!=='')continue;}
         elseif($mode==='selected') {if(!isset($chosen[$row['id']]))continue;unset($chosen[$row['id']]);if($row['reason']!=='')throw new RuntimeException($row['email'].': '.$row['reason']);if($row['sent']>0&&!$resend)throw new RuntimeException('Tick Allow resends to invite previously emailed accounts again.');}
         else throw new RuntimeException('Choose a recipient selection method.');
         $row['snapshot']=migrationRecipientSnapshot($pdo,$row['id']);$row['operation']=$row['sent']>0?'Resend':($row['failed']>0?'Retry':'New invitation');$result[]=$row;
     }
+    if($mode==='not_sent')$result=array_slice($result,0,100);
+    if($mode==='unfinished'){usort($result,static fn($a,$b)=>strcmp((string)$a['last_sent'],(string)$b['last_sent'])?:($a['id']<=>$b['id']));$result=array_slice($result,0,100);}
     if($mode==='selected' && $chosen)throw new RuntimeException('Some selected accounts are no longer eligible. Review the list again.');
     if(!$result)throw new RuntimeException('No eligible recipients selected.');
     if(count($result)>100)throw new RuntimeException('Select up to 100 accounts per reviewed batch.');
@@ -154,8 +198,17 @@ function migrationSendRecipient(PDO $pdo, int $revision, int $uid, callable $tra
     if($requiredRedirect!==null && $redirect!==$requiredRedirect)throw new RuntimeException('The redirect changed. Preview the recipients again.');
     $campaign=migrationCampaign($pdo);
     if((int)$campaign['revision']!==$revision || migrationCampaignErrors($campaign))throw new RuntimeException('Save and review the current campaign first.');
-    $user=migrationRecipient($pdo,$uid);$person=migrationPilotPerson($pdo,$user);$token=bin2hex(random_bytes(32));
-    $payload=migrationEmailPayload($campaign,$user,$environment['origin'].'/migrate.php?invite='.rawurlencode($token));
+    $user=migrationRecipient($pdo,$uid);$person=migrationPilotPerson($pdo,$user);
+    $reminder=$resend && migrationDeliveryCounts($pdo,$uid)['sent']>0;
+    $originalInvitation=$reminder?migrationLatestInvitation($pdo,$uid):null;
+    if($reminder){
+        if(!$originalInvitation || $originalInvitation['revoked_at'] || auth_is_expired($originalInvitation['expires_at']))throw new RuntimeException('This invitation has expired or been cancelled. Use password recovery.');
+        if($originalInvitation['email']!==$user['email'] || !hash_equals($originalInvitation['credential_stamp'],hash('sha256',$user['password_hash'])))throw new RuntimeException('The account credentials changed. Use password recovery.');
+        $payload=migrationReminderEmail($pdo,$originalInvitation);
+    }else{
+        $token=bin2hex(random_bytes(32));$expiresAt=auth_future_string(90*86400);
+        $payload=migrationEmailPayload($campaign,$user,$environment['origin'].'/migrate.php?invite='.rawurlencode($token),$expiresAt);
+    }
     $pdo->beginTransaction();
     try {
         $s=$pdo->prepare('SELECT id FROM users WHERE id=? FOR UPDATE');$s->execute([$uid]);
@@ -168,22 +221,38 @@ function migrationSendRecipient(PDO $pdo, int $revision, int $uid, callable $tra
         if((int)$counts['sent']>0 && !$resend)throw new RuntimeException('This account has already been emailed.');
         if(($state['current_step']??'')==='declined' || !empty($state['completed_at']))throw new RuntimeException('This account has finished or declined migration.');
         if($state && (int)$state['person_id']!==(int)$person['id'])throw new RuntimeException('Person mapping changed; review required.');
+        if($reminder){
+            $s=$pdo->prepare('SELECT * FROM migration_invitations WHERE id=? FOR UPDATE');$s->execute([(int)$originalInvitation['id']]);
+            if($s->fetch()!==$originalInvitation)throw new RuntimeException('Invitation changed since preview. Preview again.');
+            $iid=(int)$originalInvitation['id'];
+            // Reserve delivery, while preserving the token, original expiry and any used state.
+            $pdo->prepare("UPDATE migration_invitations SET delivery_status='pending' WHERE id=?")->execute([$iid]);
+            $pdo->commit();
+        }else{
         $pdo->prepare('INSERT IGNORE INTO migration_enrolments (user_id,person_id) VALUES (?,?)')->execute([$uid,(int)$person['id']]);
         $pdo->prepare('UPDATE migration_invitations SET revoked_at=NOW() WHERE user_id=? AND used_at IS NULL AND revoked_at IS NULL')->execute([$uid]);
-        $s=$pdo->prepare('INSERT INTO migration_invitations (user_id,token_hash,email,credential_stamp,expires_at,campaign_revision) VALUES (?,?,?,?,?,?)');$s->execute([$uid,hash('sha256',$token),$user['email'],hash('sha256',$user['password_hash']),auth_future_string(7*86400),$revision]);$iid=(int)$pdo->lastInsertId();$pdo->commit();
+        $s=$pdo->prepare('INSERT INTO migration_invitations (user_id,token_hash,email,credential_stamp,expires_at,campaign_revision) VALUES (?,?,?,?,?,?)');$s->execute([$uid,hash('sha256',$token),$user['email'],hash('sha256',$user['password_hash']),$expiresAt,$revision]);$iid=(int)$pdo->lastInsertId();$pdo->commit();
+        }
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
-    try{$sent=(bool)$transport($user,$payload,$iid,$redirect);}catch(Throwable $e){$pdo->prepare("UPDATE migration_invitations SET delivery_status='uncertain',revoked_at=NOW() WHERE id=?")->execute([$iid]);throw $e;}
-    // Never un-revoke a link if the recipient finished/closed while delivery was in progress.
-    $pdo->prepare("UPDATE migration_invitations SET delivery_status=?,sent_at=IF(?=1,NOW(),NULL),revoked_at=IF(?=0,NOW(),revoked_at) WHERE id=?")->execute([$sent?'sent':'failed',(int)$sent,(int)$sent,$iid]);
+    try{$sent=(bool)$transport($user,$payload,$iid,$redirect);}catch(Throwable $e){
+        $sql=$reminder?"UPDATE migration_invitations SET delivery_status='uncertain' WHERE id=?":"UPDATE migration_invitations SET delivery_status='uncertain',revoked_at=NOW() WHERE id=?";
+        $pdo->prepare($sql)->execute([$iid]);throw $e;
+    }
+    // A reminder cannot revoke or extend the original link, including on delivery failure.
+    if($reminder){
+        $pdo->prepare("UPDATE migration_invitations SET delivery_status=IF(revoked_at IS NULL,?,delivery_status),sent_at=IF(?=1,NOW(),sent_at) WHERE id=?")->execute([$sent?'sent':'failed',(int)$sent,$iid]);
+    }else{
+        $pdo->prepare("UPDATE migration_invitations SET delivery_status=IF(delivery_status='cancelled','cancelled',?),sent_at=IF(?=1,NOW(),NULL),revoked_at=IF(?=0,NOW(),revoked_at) WHERE id=?")->execute([$sent?'sent':'failed',(int)$sent,(int)$sent,$iid]);
+    }
     return $sent;
 }
 
-function migrationInspectInvitation(PDO $pdo, string $token, bool $lock=false): ?array
+function migrationInspectInvitation(PDO $pdo, string $token, bool $lock=false, bool $forDecline=false): ?array
 {
     if (!preg_match('/\A[a-f0-9]{64}\z/D',$token)) return null;
     $s=$pdo->prepare('SELECT i.*,u.is_archived,u.password_hash,u.email AS current_email FROM migration_invitations i JOIN users u ON u.id=i.user_id WHERE i.token_hash=?'.($lock?' FOR UPDATE':''));
     $s->execute([hash('sha256',$token)]); $row=$s->fetch();
-    if (!$row || !empty($row['is_archived']) || $row['used_at'] || $row['revoked_at'] || auth_is_expired($row['expires_at'])
+    if (!$row || !empty($row['is_archived']) || (!$forDecline && $row['used_at']) || $row['revoked_at'] || auth_is_expired($row['expires_at'])
         || $row['email'] !== $row['current_email'] || !hash_equals($row['credential_stamp'],hash('sha256',$row['password_hash']))) return null;
     return $row;
 }
@@ -328,6 +397,12 @@ function migrationSavePassword(PDO $pdo, int $uid, array $data, bool $confirmUse
 /** The public combined form commits identity, password and progress atomically. */
 function migrationSaveAccount(PDO $pdo, int $uid, array $data): array
 {
+    $state=migrationState($pdo,$uid);
+    if($state && $state['current_step']==='user' && empty($state['password_setup_required']) && !empty($state['password_set_at'])){
+        $errors=migrationSaveDetails($pdo,$uid,'user',$data);
+        if(!$errors)migrationRefreshStages($pdo,$uid);
+        return $errors;
+    }
     return migrationSavePassword($pdo,$uid,$data,true);
 }
 
@@ -413,7 +488,7 @@ function migrationPageCopy(PDO $pdo): array
 function migrationClosureMessage(array $copy): string
 {
     $extra=trim((string)($copy['closure_explanation']??''));
-    return ($extra!==''?$extra."\n\n":'').'Confirming will archive your login and the person record imported with it, sign you out and stop this migration. Your records will be retained in the archive.';
+    return ($extra!==''?$extra."\n\n":'').'Confirming will delete your record.';
 }
 
 /** Self-service decline is separate from administrative deletion; records are never deleted. */
@@ -428,17 +503,17 @@ function migrationDecline(PDO $pdo, int $uid, string $token, bool $confirmed, in
         $s=$pdo->prepare('SELECT u.*,r.name AS role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.is_archived=0 FOR UPDATE');$s->execute([$uid]);$user=$s->fetch();
         if (!$user || (!empty($_SESSION['user']) && !hash_equals((string)($_SESSION['auth_credential']['stamp']??''),hash('sha256','password-v1:'.$user['password_hash'])))) throw new RuntimeException('Sign in again before closing your account.');
         if (!empty($user['is_protected']) || $user['role']!=='user') throw new RuntimeException('This protected or administrative account cannot be closed here.');
-        $invitation=migrationInspectInvitation($pdo,$token,true);
+        $invitation=migrationInspectInvitation($pdo,$token,true,true);
         if (!$invitation || (int)$invitation['user_id']!==$uid) throw new RuntimeException('Open your valid personal invitation before closing your account.');
         $state=migrationState($pdo,$uid,true);
-        if (!$state || $state['started_at'] || $state['completed_at'] || $state['current_step']!=='password') throw new RuntimeException('This choice is only available before starting migration.');
+        if (!$state || $state['completed_at'] || $state['current_step']==='declined') throw new RuntimeException('This choice is only available while onboarding is unfinished.');
         $copy=$pdo->query('SELECT * FROM migration_page_copy WHERE id=1 FOR UPDATE')->fetch();
         if (!$copy || (int)$copy['revision']!==$copyRevision) throw new RuntimeException('The confirmation wording changed. Reload and review it before confirming.');
         $s=$pdo->prepare('SELECT * FROM people WHERE owner_user_id=? AND is_archived=0 FOR UPDATE');$s->execute([$uid]);$people=$s->fetchAll();
         if (count($people)!==1 || (int)$people[0]['id']!==(int)$state['person_id']) throw new RuntimeException('Your person records need review. Please contact us before closing your account.');
         $person=$people[0];$event=bin2hex(random_bytes(16));
         $meta=['confirmation_version'=>'migration-close-v1','copy_revision'=>$copyRevision,'confirmation_text'=>migrationClosureMessage($copy),'invitation_id'=>(int)$invitation['id'],'user_id'=>$uid,'person_id'=>(int)$person['id'],'requester_email'=>$user['email']];
-        $note='Account holder confirmed Close My Account on the migration welcome page. Migration declined; the user and imported person were archived.';
+        $note='Rejected at onboarding: the account holder confirmed they do not want to stay on the ILDRA system. The account and imported Person were archived; onboarding invitations and reminders stopped.';
         appendRecordNote($pdo,'user',$uid,$user['email'],'migration_declined',$note,$uid,$event,$meta);
         appendRecordNote($pdo,'person',(int)$person['id'],(string)($person['email']??$user['email']),'migration_declined',$note,$uid,$event,$meta);
         $pdo->prepare('UPDATE people SET is_archived=1,general_email_opt_in=0,ride_notice_opt_in=0,renewal_reminder_opt_in=0 WHERE id=? AND owner_user_id=?')->execute([(int)$person['id'],$uid]);

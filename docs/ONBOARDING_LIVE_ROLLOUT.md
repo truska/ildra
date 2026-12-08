@@ -119,8 +119,10 @@ Before enabling direct sending:
 A send preview expires after 15 minutes and pins the operator, campaign revision,
 recipient snapshots and delivery target/mode. Changing redirect settings requires
 a new preview. The email sender rechecks the target/mode immediately before
-transport. Invite links remain single-use and account-bound, expiring in seven
-days. Saving/importing/configuring never sends mail on its own.
+transport. New invite links remain single-use and account-bound, expiring 90 days after
+their original send. Reminders reuse the original email/link without extending
+that expiry; keep the original hostname and Email history available for that
+window. Expired links direct people to Login and Reset password. Saving/importing/configuring never sends mail on its own.
 
 ## Separate email reporting enhancement
 
@@ -138,3 +140,24 @@ rendering, and temporary-table invitation/onboarding/import regression checks.
 No real import, payment, email delivery or destination configuration change was
 performed. Destination acceptance, DNS/TLS and an explicitly approved delivery
 check remain manual cutover steps.
+
+## Reminder rounds and cancellation
+
+After the initial sends, use **Resend emails to anyone who has not onboarded**
+on Account migration. Choose the minimum days since the last email (for example
+5, 10, 20 or 30), preview the oldest eligible batch of up to 100, then explicitly
+Send. Continue with further batches as needed; recently reminded users are
+excluded by the minimum-days filter. Completed/closed, cancelled, expired and
+uncertain deliveries are excluded. This is manual batch work, not a cron job.
+Cancel invitation stops a specific account's setup links/reminders without
+removing its data. See ACCOUNT_MIGRATION_PILOT.md for the current 90-day policy
+and password-recovery path. No database migration is needed for this update.
+
+## Opt-out sentence in the invitation
+
+Insert `{{leave_ildra}}` into the campaign before the first send. It renders the
+whole requested sentence with a unique “click here” link. Opening is read-only;
+confirmation archives the account and imported Person, records the onboarding
+rejection and stops reminders. Manual user archives also revoke onboarding.
+Existing saved campaign text is not overwritten during deployment. Reminders
+reuse the originally sent message, including its original links.

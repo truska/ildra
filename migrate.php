@@ -10,6 +10,7 @@ if (!$pdo || !migrationAvailable($pdo)) { http_response_code(404); exit('Account
 if (isset($_GET['invite'])) {
     $token=is_string($_GET['invite'])?$_GET['invite']:'';
     $_SESSION['migration_invite']=$token;
+    $_SESSION['migration_decline_requested']=($_GET['decline']??'')==='1';
     header('Location: /migrate.php',true,303);exit;
 }
 $uid=(int)($currentUser['id']??0);
@@ -23,9 +24,10 @@ $closureComplete=!empty($_SESSION['migration_account_closed']);unset($_SESSION['
 $pageCopy=migrationPageCopy($pdo);
 $closureProtected=$currentUser && (($currentUser['role']??'')!=='user' || userIsProtected($pdo,$uid));
 $token=(string)($_SESSION['migration_invite']??'');
-$invitation=$token!==''?migrationInspectInvitation($pdo,$token):null;
+$declineRequested=!empty($_SESSION['migration_decline_requested']);
+$invitation=$token!==''?migrationInspectInvitation($pdo,$token,false,$declineRequested):null;
 $invitedUser=$invitation?migrationRecipient($pdo,(int)$invitation['user_id']):null;
-$canInvitationStart=(bool)$invitedUser;
+$canInvitationStart=(bool)$invitedUser && !$declineRequested;
 $invitationState=$invitation?migrationState($pdo,(int)$invitation['user_id']):null;
 $allowInvitationClosure=$invitationState && empty($invitationState['started_at']) && empty($invitationState['completed_at']) && $invitationState['current_step']==='password';
 if($invitedUser)$closureProtected=$invitedUser['role']!=='user' || !empty($invitedUser['is_protected']);
@@ -35,7 +37,7 @@ if (($_SERVER['REQUEST_METHOD']??'GET')==='POST') {
         if ((!$currentUser && !in_array($action,['accept','invitation_account','close_account'],true)) || !empty($_SESSION['act_as_original_user'])) throw new RuntimeException('Open your personal invitation or sign in to your own account before continuing.');
         $invitedUid=$invitation?(int)$invitation['user_id']:$uid;
         if ($action==='close_account') {
-            migrationDecline($pdo,$invitedUid,$token,!empty($_POST['closure_confirmed']),(int)($_POST['copy_revision']??0));
+            migrationDecline($pdo,$invitedUid,$token,true,(int)($_POST['copy_revision']??0));
             $_SESSION['migration_account_closed']=true;
             header('Location: /migrate.php',true,303);exit;
         } elseif ($action==='invitation_account') {
@@ -72,6 +74,10 @@ $invitationSetup=$invitation && !$step && !$closureComplete
     && (!$currentUser ? $canInvitationStart : (int)$invitation['user_id']===$uid)
     && $invitationState && empty($invitationState['completed_at'])
     && $invitationState['current_step']!=='declined';
+$showDeclineConfirmation=$declineRequested && $invitation && $invitationState
+    && empty($invitationState['completed_at']) && $invitationState['current_step']!=='declined'
+    && empty($_SESSION['act_as_original_user']) && (!$currentUser || (int)$invitation['user_id']===$uid);
+if($declineRequested)$invitationSetup=false;
 $values=[];
 if ($invitationSetup) {
     $values=$invitedUser;

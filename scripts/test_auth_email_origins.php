@@ -36,6 +36,7 @@ namespace OriginMailFixture {
         if(State::$throttled) { $alerts[]=['type'=>'warning','message'=>\authThrottleRetryMessage(60)];return false; }
         return true;
     }
+    function authOnboardingNeedsPassword(\PDO $pdo,string $email): bool { return false; }
     function getSiteSettings(\PDO $pdo): array { return ['hero_title'=>'Fixture']; }
     function getEmailSettings(\PDO $pdo): array { return []; }
     function wrap_user_email_html(array $site,array $settings,string $html): string { return $html; }

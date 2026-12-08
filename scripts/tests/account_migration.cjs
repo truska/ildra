@@ -64,7 +64,7 @@ const assert = require('node:assert/strict');
                 assert.equal(await modal.getAttribute('open'),'');
                 assert.match(await modal.textContent(),/Fixture closure explanation/);
                 if(step==='welcome') {
-                    assert.equal(await modal.locator('input[name=closure_confirmed][required]').count(),1);
+                    assert.equal(await modal.locator('input[name=closure_confirmed]').count(),0);
                     assert.equal(await modal.locator('input[name=action]').inputValue(),'close_account');
                     assert.equal(await modal.locator('input[name=copy_revision]').inputValue(),'1');
                 } else {
@@ -89,7 +89,7 @@ const assert = require('node:assert/strict');
                 assert.equal(await page.getByRole('link',{name:'Sign out',exact:true}).count(),1);
             }
             if(step==='closed') {
-                assert.match(await page.locator('main').textContent(),/Your account is closed/);
+                assert.match(await page.locator('main').textContent(),/Your deletion request is confirmed/);
                 assert.equal(await page.locator('form').count(),0);
             }
             if(step==='complete' || step==='complete-basket') {

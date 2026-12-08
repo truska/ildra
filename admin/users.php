@@ -189,14 +189,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
-$allUsers = fetchAllUsersForAdmin($pdo, $alerts);
+$allUsers = array_values(array_filter(fetchAllUsersForAdmin($pdo, $alerts),
+    static fn(array $user): bool => empty($user['is_archived'])));
 
 $filterForm='user-filter-form';
 $tableColumns=[
     'name'=>['label'=>'Name','sortable'=>true,'filter'=>'text','placeholder'=>'Search name','form'=>$filterForm,'value'=>static fn(array $r):string=>trim((string)($r['first_name']??'').' '.(string)($r['last_name']??''))],
     'email'=>['label'=>'Email','sortable'=>true,'filter'=>'text','placeholder'=>'Search email','form'=>$filterForm,'data_type'=>'email'],
     'role'=>['label'=>'Role','sortable'=>true,'filter'=>'select','form'=>$filterForm,'options'=>['developer'=>'Developer','superadmin'=>'SuperAdmin','admin'=>'Admin','manager'=>'Manager','organiser'=>'Organiser','user'=>'User']],
-    'status'=>['label'=>'Status','sortable'=>true,'filter'=>'select','form'=>$filterForm,'options'=>['active'=>'Active','archived'=>'Archived'],'value'=>static fn(array $r):string=>!empty($r['is_archived'])?'archived':'active'],
+    'status'=>['label'=>'Status','sortable'=>true,'filter'=>'select','form'=>$filterForm,'options'=>['active'=>'Active'],'value'=>static fn(array $r):string=>!empty($r['is_archived'])?'archived':'active'],
     'weekly'=>['label'=>'Ride Reminders and Updates','sortable'=>true,'filter'=>'select','form'=>$filterForm,'options'=>['1'=>'Yes','0'=>'No'],'value'=>static fn(array $r):string=>!empty($r['ride_notice_opt_in'])?'1':'0'],
     'last_login'=>['label'=>'Last login','field'=>'last_login_at','sortable'=>true,'filter'=>'text','placeholder'=>'Search last login','form'=>$filterForm],
     'actions'=>['label'=>'Actions'],

@@ -81,6 +81,7 @@ function deleteOrArchiveUser(PDO $pdo, int $userId, array $actor): string
         }
         if ($linked) {
             $pdo->prepare('UPDATE users SET is_archived=1, general_email_opt_in=0, ride_notice_opt_in=0, renewal_reminder_opt_in=0, updated_at=NOW() WHERE id=:id')->execute([':id'=>$userId]);
+            authStopArchivedUserOnboarding($pdo,$userId);
         } else {
             $pdo->prepare('DELETE FROM users WHERE id=:id')->execute([':id'=>$userId]);
         }
@@ -90,6 +91,19 @@ function deleteOrArchiveUser(PDO $pdo, int $userId, array $actor): string
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
+    }
+}
+
+/** Preserve onboarding history while ensuring manual archives cannot be reminded/reopened by an old link. */
+function authStopArchivedUserOnboarding(PDO $pdo, int $uid): void
+{
+    $updates=[
+        "UPDATE migration_enrolments SET current_step='declined',password_setup_required=0 WHERE user_id=? AND completed_at IS NULL",
+        "UPDATE migration_invitations SET revoked_at=COALESCE(revoked_at,NOW()),delivery_status=IF(used_at IS NULL,'cancelled',delivery_status) WHERE user_id=?"
+    ];
+    foreach($updates as $sql){
+        try{$pdo->prepare($sql)->execute([$uid]);}
+        catch(PDOException $e){if(!in_array((string)$e->getCode(),['42S02','42P01'],true)&&!str_contains($e->getMessage(),'no such table: migration_'))throw $e;}
     }
 }
 
@@ -552,6 +566,7 @@ function handlePasswordReset(?PDO $pdo, array &$alerts, ?string &$successMessage
         }
         $hash=password_hash($password,PASSWORD_DEFAULT);
         authReplacePassword($pdo,$userId,$hash);
+        authOnboardingPasswordRecovered($pdo,$userId);
         // Log the user in
         $userStmt = $pdo->prepare("
             SELECT u.id, u.email, r.name AS role, r.level AS level, u.first_name, u.last_name
@@ -623,6 +638,10 @@ function consumeMagicLoginToken(PDO $pdo, string $token, array &$alerts): ?array
         $stmt=$pdo->prepare('SELECT u.id,u.email,r.name AS role,r.level AS level,u.first_name,u.last_name,u.last_login_at FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.is_archived=0');
         $stmt->execute([(int)$row['user_id']]);$user=$stmt->fetch();
         if (!$user) { $pdo->rollBack();$alerts[]=['type'=>'danger','message'=>'Could not sign you in.'];return null; }
+        if(authOnboardingNeedsPassword($pdo,$user['email'])){
+            $pdo->commit();rememberLoginEmail($user['email']);
+            $alerts[]=['type'=>'warning','message'=>'Please use Reset password to finish setting up your account.'];return null;
+        }
         $pdo->commit();
         session_regenerate_id(true);
         authBindCredentialSession((int)$user['id'],(string)$row['credential_hash']);
@@ -773,14 +792,34 @@ function fetchLoginUserByEmail(?PDO $pdo, string $email): ?array
     }
 }
 
+/** Invited unfinished accounts must establish a password through setup or recovery. */
+function authOnboardingNeedsPassword(?PDO $pdo, string $email): bool
+{
+    if(!$pdo)return false;
+    try{
+        $s=$pdo->prepare("SELECT e.user_id FROM migration_enrolments e JOIN users u ON u.id=e.user_id WHERE LOWER(TRIM(u.email))=? AND u.is_archived=0 AND e.completed_at IS NULL AND e.current_step<>'declined' LIMIT 1");
+        $s->execute([authThrottleEmail($email)]);return (bool)$s->fetchColumn();
+    }catch(PDOException $e){if(in_array((string)$e->getCode(),['42S02','42P01'],true)||str_contains($e->getMessage(),'no such table: migration_enrolments'))return false;throw $e;}
+}
+
+function authOnboardingPasswordRecovered(PDO $pdo, int $uid): void
+{
+    try{
+        $s=$pdo->prepare("SELECT user_id FROM migration_enrolments WHERE user_id=? AND completed_at IS NULL AND current_step<>'declined'".($pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='sqlite'?'':' FOR UPDATE'));$s->execute([$uid]);if(!$s->fetchColumn())return;
+    }catch(PDOException $e){if(in_array((string)$e->getCode(),['42S02','42P01'],true)||str_contains($e->getMessage(),'no such table: migration_enrolments'))return;throw $e;}
+    $pdo->prepare("UPDATE migration_enrolments SET current_step='user',password_setup_required=0,password_set_at=NOW(),started_at=COALESCE(started_at,NOW()) WHERE user_id=?")->execute([$uid]);
+}
+
 function loginMethodState(?PDO $pdo, string $email, array $siteSettings): array
 {
-    // Public choices must not disclose registration, password or authenticator-enrolment state.
+    // The requested migration recovery route differs only for invited unfinished accounts.
+    $needsSetup=authOnboardingNeedsPassword($pdo,$email);
     return [
         'email'=>authThrottleEmail($email),
         'password'=>true,
         'auth_app'=>!empty($siteSettings['auth_app_login_enabled']),
-        'email_link'=>true,
+        'email_link'=>!$needsSetup,
+        'onboarding_pending'=>$needsSetup,
     ];
 }
 
@@ -1084,6 +1123,7 @@ function handleMagicLinkRequest(?PDO $pdo, array $siteSettings, array &$alerts, 
     if (!authThrottleEmailRequest($pdo, 'magic_link', $email, $alerts)) return;
 
     $successMessage = 'If that email is registered, we’ve sent a sign-in link.';
+    if(authOnboardingNeedsPassword($pdo,$email))return;
 
     try {
         $stmt = $pdo->prepare("SELECT id FROM users WHERE email = :email AND is_archived=0 LIMIT 1");

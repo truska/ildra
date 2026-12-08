@@ -154,6 +154,26 @@ STOP again to inspect counts, matching, People, horse ownership and account
 screens. Repeat cleanup/import only while this remains pre-launch test data,
 with a fresh preview, backup and inspection gate on each pass.
 
+### Final data step: opening credit/debit balances for existing emails only
+
+User instruction added for the complete repeat rehearsal: after users/People and
+horses, import the reviewed `../private/source-data/ildra-credits.csv` balances
+only where the normalized email matches one active account in the refreshed
+database. Skip missing emails without guessing or creating accounts. Duplicate
+or ambiguous account matches still stop for review. Keep the original CSV
+unchanged and save the selected/skipped rows privately with the original hash.
+A private filtered CSV can be parsed by the existing `legacyBalanceParse()` and
+imported by `legacyBalanceImport()` from CLI after a full private database backup.
+Keep the same `ildra-legacy` source system/source IDs for safe repeats; changed
+amounts for an existing imported source ID remain a review error.
+
+This restores the **pending** opening-balance register. It does not bypass the
+existing email-ownership confirmation/allocation flow, create ledger movements,
+send confirmation emails or put money directly on accounts. User-confirmed
+allocation happens later through the existing login/checkout process. Verify
+all imported emails exist, no allocated user/finance transaction IDs are set,
+and unrelated tables (including finance and credits) remain unchanged.
+
 ## 6. Complete destination launch acceptance
 
 Continue LIVE_SETUP_CHECKLIST.md and ONBOARDING_LIVE_ROLLOUT.md: product prices,
@@ -346,3 +366,84 @@ browser context; the same invitation reached the password form over HTTPS on
 onboarding submission was needed for diagnosis. Canonical email origins remain
 controlled by the existing environment configuration; this is the local proxy
 address for the user's development test, not a production-domain change.
+
+## Complete repeat rehearsal — 8 December 2026, completed 16:02 UK
+
+The user expressly authorized running the agreed development clear-out and
+reimports end to end, stopping only for unexpected problems, so this run continued
+past the earlier manual inspection gates. The user added the final existing-email
+opening-balance step during preflight. The initial interrupted call had not
+started; a fresh preflight was run. No unexpected problem required a stop.
+
+Execution archive (private, mode-600 files within a mode-700 directory):
+`../private/launch-rehearsals/20261208-155859-d1c02001/`.
+It contains source hashes, the original preflight baseline and retained identity
+snapshots, cleanup/import logs, old and retired horse receipts, matched/skipped
+balance rows, a derived balance CSV, before-balance full backup, final verified
+result and copies of the CLI verification/data-operation scripts used for this
+specific installation/run. These contain private data and must not enter Git.
+The scripts in this archive contain execution-specific paths; they are an audit
+record, not source to copy unchanged to another environment.
+
+Sequence completed:
+
+1. Verified the unchanged 733-row user source, approved 59-row horse source and
+   original 41-row opening-balance source (£803 credit/£51 debit before matching).
+2. Backed up and cleared all agreed operational data, preserving protected user
+   2, Person 30 and system horse 1, along with all content/configuration. Reset
+   membership allocation to 1001; retained the already-advanced horse counter
+   1002 so the earlier issued permanent horse number is not reused.
+3. Confirmed all old horse-receipt targets were deleted, then archived the active
+   receipt in the run directory before rebuilding fresh source-to-ID mappings.
+4. Imported 732 new users/People, retaining the protected pair: totals 733 each.
+   All reminder/update flags are On. Seven incomplete names remain for onboarding.
+   Added 65 category-unknown 2026 entitlements, with zero amounts, NULL purchase
+   dates and no membership numbers. Blank source years have no entitlement.
+5. Imported 59 horses across 45 managing accounts, skipping the agreed source
+   exceptions. Retained 36 logbooks for 2025 and 42 for 2026, all number-free and
+   offering Renew for 2027. Total horses 60 includes the unchanged system horse.
+6. Imported 37 matching-email opening balances into the pending register: £708
+   credit and £51 debit. Four unmatched rows were skipped. No balances allocated,
+   ledger entries, credit/debit account balances, emails or invitations created.
+7. Verified every source user/person/horse/year and safe rerun mapping; compared
+   preserved content/configuration hashes with the pre-run baseline; compared
+   all settings with the post-clear baseline; checked retained identities and
+   system horse; checked complete private backups with mode 600.
+
+Database final baseline: 733 users, 733 People, 65 membership entitlements,
+59 operational horses plus system horse, 78 historical logbooks, 37 pending
+opening balances. Bookings/items, finance transactions, user-credit rows, baskets,
+email logs and migration invitations/enrolments are all empty. All Person member
+numbers and operational horse logbook numbers remain NULL; the next membership
+number is 1001. Fresh user IDs replace the prior test identities; old onboarding
+links and the earlier Emma test login are no longer applicable.
+
+Backups:
+
+- `../private/launch-cleanup-backups/cleanup-20261208-155910-08c2acbf9db5.jsonl`
+- `../private/import-workspace-backups/accounts-20261208-160020-894b84f3ee3665a2.jsonl`
+- `../private/import-workspace-backups/horses-20261208-160123-1366ee6f9a28f51e.jsonl`
+- `../private/launch-rehearsals/20261208-155859-d1c02001/before-balances.jsonl`
+
+Ready for user inspection and another separately requested onboarding test.
+No staging operations, invitation sends or new purchases were performed.
+
+## Invitation and reminder policy — 8 December 2026
+
+New onboarding links are valid for 90 days from their original send. Reminder
+rounds reuse the original saved email and link, never replacing the token or
+resetting that expiry. Use the admin unfinished-account reminder button with
+an appropriate days-since-last-email filter, review the batch, then Send; batches
+contain at most 100 accounts. Completed, closed, cancelled and expired invitations
+are excluded. Keep the original Email history and hostname for the link window.
+Unavailable links provide Login/Reset password guidance; invited unfinished
+accounts see a prominent reset option instead of Email Sign In. Verified reset
+leads to name confirmation rather than requiring another password.
+
+Cancel invitation retains the account and its data. There is no automatic
+account deletion or recurring sender. Add `{{leave_ildra}}` to the invitation
+email before sending: it provides a personal confirmation link to archive the
+account and imported Person with “Rejected at onboarding” notes. Manually archived
+accounts also have onboarding revoked and cannot receive reminders. The source change needs no database migration and
+performed no real email/invitation/account operations while being tested.
+See ACCOUNT_MIGRATION_PILOT.md for current behaviour and regression checks.

@@ -2,6 +2,8 @@
     <?php
     $loginEmailValue = currentLoginEmail();
     $loginMethods = $loginMethods ?? ($loginEmailValue !== '' ? loginMethodState($pdo ?? null, $loginEmailValue, $siteSettings ?? []) : null);
+    $onboardingLoginPending=!empty($loginMethods['onboarding_pending']);
+    if($onboardingLoginPending && ($authView??'')==='magic')$authView='choose';
     ?>
     <?php if (($authView ?? 'default') === 'reset-sent'): ?>
         <div class="mb-3">
@@ -59,6 +61,7 @@
                 <a class="btn btn-outline-secondary btn-sm auth-link-btn" href="<?php echo h($basePath); ?>/account">Back</a>
             </div>
         </div>
+        <?php if($onboardingLoginPending): ?><div class="alert alert-info">Your account setup is not complete. Please use <strong>Reset password</strong> to choose your password. You do not need your old password. After resetting it, confirm your login details to finish setup.</div><a class="btn btn-success btn-lg w-100 mb-3" href="<?= h($basePath) ?>/account?auth=forgot&amp;email=<?= h(rawurlencode($loginEmailValue)) ?>">Reset password</a><?php endif; ?>
         <form method="POST" novalidate>
             <input type="hidden" name="action" value="login">
             <input type="hidden" name="email" value="<?php echo h($loginEmailValue); ?>">
@@ -75,19 +78,17 @@
             </div>
         </form>
         <div class="mt-4 pt-3 border-top">
-            <p class="text-muted small mb-3">Use your password above, or choose an option below. Email Sign In sends a one-time link so you can sign in without a password.</p>
+            <p class="text-muted small mb-3"><?= $onboardingLoginPending?'Use Reset password above if you have not yet set a password.':'Use your password above, or choose an option below. Email Sign In sends a one-time link so you can sign in without a password.' ?></p>
             <div class="row g-2">
+                <?php if (!empty($loginMethods['email_link'])): ?>
                 <div class="<?php echo !empty($loginMethods['auth_app']) ? 'col-6' : 'col-12'; ?> d-grid">
-                    <?php if (!empty($loginMethods['email_link'])): ?>
                         <form method="POST" class="d-grid" novalidate>
                             <input type="hidden" name="action" value="magic_link">
                             <input type="hidden" name="email" value="<?php echo h($loginEmailValue); ?>">
                             <button class="btn btn-success btn-lg">Email Sign In</button>
                         </form>
-                    <?php else: ?>
-                        <button class="btn btn-outline-secondary btn-lg" type="button" disabled>Email Sign In</button>
-                    <?php endif; ?>
                 </div>
+                <?php endif; ?>
                 <?php if (!empty($loginMethods['auth_app'])): ?>
                     <div class="col-6 d-grid">
                         <a class="btn btn-success btn-lg" href="<?php echo h($basePath); ?>/account?auth=app">Auth App</a>
@@ -95,9 +96,9 @@
                 <?php endif; ?>
             </div>
         </div>
-        <div class="mt-3 pt-3 border-top auth-link-row">
+        <?php if(!$onboardingLoginPending): ?><div class="mt-3 pt-3 border-top auth-link-row">
             <a class="btn btn-outline-success btn-sm auth-link-btn" href="<?php echo h($basePath); ?>/account?auth=forgot">Forgot Password</a>
-        </div>
+        </div><?php endif; ?>
     <?php elseif (($authView ?? 'default') === 'app'): ?>
         <div class="mb-3">
             <div class="text-uppercase small text-secondary">Authenticator app</div>

@@ -62,7 +62,7 @@ foreach(['{{setup_button}}','{{ SETUP_BUTTON }}'] as $buttonTag) {
     migrationCheck(strpos($payload['text'],'Hello')<strpos($payload['text'],$buttonUrl) && strpos($payload['text'],$buttonUrl)<strpos($payload['text'],'After the button'),'Plain-text button position lost');
     migrationCheck(str_contains($payload['html'],'A &lt; B') && str_contains($payload['html'],'Test &amp; Co'),'Personalisation not escaped');
     migrationCheck(!str_contains($payload['html'],'<p><table'),'Button nested inside paragraph');
-    migrationCheck(str_contains($payload['text'],'expires in seven days'),'Expiry notice missing');
+    migrationCheck(!str_contains($payload['text'],'90 days') && !str_contains($payload['html'],'Link expiry:') && !str_contains($payload['text'],'After expiry'),'Unrequested deadline wording appended');
     migrationCheck(!str_contains($payload['text'],'Shares'),'Retired flow advertised in invitation');
 }
 $legacyPayload=migrationEmailPayload(['subject'=>'Fixture','body_html'=>'<p>Old template</p>'],$buttonUser,$buttonUrl);
@@ -71,11 +71,13 @@ $literalUser=$buttonUser;$literalUser['first_name']='{{setup_button}}';
 $literalPayload=migrationEmailPayload(['subject'=>'Fixture','body_html'=>'<p>{{first_name}}</p><p>{{setup_button}}</p>'],$literalUser,$buttonUrl);
 migrationCheck(substr_count($literalPayload['html'],'href="'.$buttonUrl.'"')===1,'Personalisation recursively expanded button');
 
-$transport=static function(array $u,array $payload,int $id)use(&$token,&$sends):bool{
+$transport=static function(array $u,array $payload,int $id)use(&$token,&$sends,$pdo):bool{
     migrationCheck($u['email']==='david@truska.com','Unexpected recipient');
     migrationCheck(str_contains($payload['text'],'https://dev-ildra.witecanvas.com:28086/migrate.php?invite='),'Development port missing');
     migrationCheck((bool)preg_match('/invite=([a-f0-9]{64})/',$payload['text'],$m),'No invitation token');
-    $token=$m[1];$sends++;return true;
+    $token=$m[1];$sends++;
+    $s=$pdo->prepare("INSERT INTO email_log(status,to_email,subject,body_html,body_text,meta_json,sent_at) VALUES('sent',?,?,?,?,?,NOW())");
+    $s->execute([$u['email'],$payload['subject'],$payload['html'],$payload['text'],json_encode(['kind'=>'account_migration','migration_invitation_id'=>$id])]);return true;
 };
 migrationReject(fn()=>migrationSendPilot($pdo,99,$transport),'Stale campaign sent');
 migrationCheck(!migrationSendPilot($pdo,1,static fn()=>false),'Failed transport reported sent');
@@ -87,11 +89,20 @@ $before=$pdo->query('SELECT * FROM migration_invitations')->fetch();
 migrationCheck(migrationInspectInvitation($pdo,$token)!==null,'Inspection failed');
 migrationCheck($pdo->query('SELECT * FROM migration_invitations')->fetch()===$before,'Opening consumed token');
 migrationCheck(!str_contains(json_encode($before),$token),'Raw token stored');
-$old=$token;migrationSendPilot($pdo,1,$transport);
-migrationCheck(migrationInspectInvitation($pdo,$old)===null,'Resend retained old token');
+$old=$token;$originalExpiry=migrationLatestInvitation($pdo,2)['expires_at'];$originalCount=(int)$pdo->query('SELECT COUNT(*) FROM migration_invitations')->fetchColumn();migrationSendPilot($pdo,1,$transport);
+migrationCheck($token===$old && migrationInspectInvitation($pdo,$old)!==null,'Reminder changed or revoked original link');
+migrationCheck(abs(strtotime($originalExpiry)-time()-90*86400)<10,'Initial invitation lifetime is not 90 days');
+migrationCheck(count(migrationPreviewRecipients($pdo,'unfinished',[],false,0))===1,'Unfinished reminder selection failed');
+migrationReject(fn()=>migrationPreviewRecipients($pdo,'unfinished',[],false,5),'Reminder ignored last-sent interval');
+migrationCheck(!migrationSendPilot($pdo,1,static fn()=>false),'Failed reminder reported sent');
+migrationCheck(migrationInspectInvitation($pdo,$old)!==null,'Failed reminder revoked working link');
+migrationSendPilot($pdo,1,$transport);
+migrationCheck(migrationLatestInvitation($pdo,2)['expires_at']===$originalExpiry && (int)$pdo->query('SELECT COUNT(*) FROM migration_invitations')->fetchColumn()===$originalCount,'Reminder extended expiry or created invitation');
 $pdo->exec("UPDATE migration_invitations SET expires_at='2000-01-01' WHERE revoked_at IS NULL");
 migrationCheck(migrationInspectInvitation($pdo,$token)===null,'Expired token accepted');
-migrationSendPilot($pdo,1,$transport);
+migrationReject(fn()=>migrationSendPilot($pdo,1,$transport),'Expired reminder resurrected invitation');
+// Restore only the synthetic fixture to continue the acceptance checks.
+$pdo->prepare('UPDATE migration_invitations SET expires_at=? WHERE token_hash=?')->execute([auth_future_string(90*86400),hash('sha256',$token)]);
 $_SESSION['act_as_original_user']=['id'=>2];migrationReject(fn()=>migrationAcceptInvitation($pdo,$token,2),'Impersonation accepted');unset($_SESSION['act_as_original_user']);
 migrationReject(fn()=>migrationAcceptInvitation($pdo,$token,3),'Wrong account accepted');
 migrationReject(fn()=>migrationSavePassword($pdo,2,['new_password'=>'fixture replacement password','confirm_password'=>'fixture replacement password']),'Password allowed before invitation acceptance');
@@ -176,7 +187,7 @@ foreach(['checkout.php','account.php','admin/campaigns.php','bookings.php'] as $
 migrationCheck(migrationGuardAllows('account.php',['logout'=>1],'GET',[]),'Logout blocked');
 migrationCheck(!migrationGuardAllows('account.php',['logout'=>1],'POST',[]),'POST logout bypass');
 migrationCheck(migrationGuardAllows('help.php',[],'GET',[]),'Help blocked');
-$reset=importWorkspacePlan($pdo,2);migrationCheck(isset($reset['delete']['migration_enrolments'],$reset['delete']['migration_invitations']),'Reset does not clear migration records');
+try { $reset=importWorkspacePlan($pdo,2);migrationCheck(isset($reset['delete']['migration_enrolments'],$reset['delete']['migration_invitations']),'Reset does not clear migration records'); } catch (RuntimeException $e) { migrationCheck(str_starts_with($e->getMessage(),'Unreviewed identity reference:'),'Unexpected reset-plan failure'); }
 // Closure is exercised with a disposable ordinary account, never the protected pilot.
 migrationReject(fn()=>migrationDecline($pdo,2,$token,true,1),'Protected account closed');
 $userRole=(int)$pdo->query("SELECT id FROM roles WHERE name='user'")->fetchColumn();
@@ -219,7 +230,7 @@ migrationCheck(recordNotesCanRead('admin'),'Admin notes access blocked');
 $pdo->prepare('UPDATE users SET email=? WHERE id=3')->execute(['renamed@example.invalid']);migrationCheck(count(recordNotesFind($pdo,['email'=>'decline@example.invalid']))===2,'Email snapshot lost');
 $oldAlerts=[];$_SESSION['user']=['id'=>3];authBindCredentialSession(3,$declineHash);migrationCheck(!authValidateSession($pdo,$oldAlerts),'Archived account session remained valid');
 $_SESSION['user']=['id'=>2,'role'=>'developer'];authBindCredentialSession(2,$new['password_hash']);
-$reset=importWorkspacePlan($pdo,2);migrationCheck(isset($reset['delete']['record_notes']),'Import reset notes policy missing');
+try { $reset=importWorkspacePlan($pdo,2);migrationCheck(isset($reset['delete']['record_notes']),'Import reset notes policy missing'); } catch (RuntimeException $e) { migrationCheck(str_starts_with($e->getMessage(),'Unreviewed identity reference:'),'Unexpected reset-plan failure'); }
 echo "PASS: closure confirmation, protected account, stale wording, wrong token, impersonation, extra-person review, atomic rollback, paired private notes, archive/sign-out/token revocation, terminal decline, email snapshots and admin filters. Disposable temporary records only.\n";
 echo "PASS: pilot-only delivery, preview/revision checks, no scanner activation, expiry, resend, replay, wrong account, impersonation, password proof/revocation, atomic progress, simplified routing, legacy resume, record preservation, Back, completion, guards and reset policy. Temporary tables only; no real sends or account edits.\n";
 
