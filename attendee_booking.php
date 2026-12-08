@@ -71,11 +71,15 @@ function attendee_build_booking(array $posted,array $tickets,array $perPerson,ar
     $total=0;$people=[];$booking=[];
     $bookingChoices=is_array($posted['booking_choices']??null)?$posted['booking_choices']:[];
     foreach($perBooking as $component){$selection=attendee_selection($component,$bookingChoices[(int)$component['id']]??[],$alerts,'this booking');if(!$selection['value'])continue;$total+=(int)round($selection['total']*100);$booking[]=attendee_component_snapshot($component,$selection);}
-    foreach($rows as $row){
+    foreach($rows as $attendeeIndex=>$row){
         if(!is_array($row)){$alerts[]=['type'=>'danger','message'=>'Invalid attendee details.'];continue;}
         $first=is_string($row['first_name']??null)?trim($row['first_name']):'';$last=is_string($row['last_name']??null)?trim($row['last_name']):'';
         $ticketValue=is_scalar($row['ticket']??null)?(string)$row['ticket']:'';
-        if($first===''&&$last===''&&$ticketValue===''&&empty($row['choices']))continue;
+        $rawDietary=$row['dietary_requirements']??'';
+        $dietary=is_string($rawDietary)?trim($rawDietary):'';
+        if(!is_string($rawDietary)||mb_strlen($dietary)>1000){$alerts[]=['type'=>'danger','message'=>'Dietary requirements must be text of 1,000 characters or fewer.','field'=>'dietary_requirements','attendee_index'=>$attendeeIndex];continue;}
+
+        if($first===''&&$last===''&&$ticketValue===''&&empty($row['choices'])&&$dietary==='')continue;
         if($first===''||$last===''||mb_strlen($first)>120||mb_strlen($last)>120){$alerts[]=['type'=>'danger','message'=>'Each attendee needs a first name and surname (maximum 120 characters each).'];continue;}
         $ticket=$map[$ticketValue]??null;if(!$ticket){$alerts[]=['type'=>'danger','message'=>'Choose a ticket type for '.$first.'.'];continue;}
         $price=round(price_to_number($ticket['price']??0),2);$line=(int)round($price*100);$components=[];
@@ -86,7 +90,7 @@ function attendee_build_booking(array $posted,array $tickets,array $perPerson,ar
             $selection=attendee_selection($component,$choices[(int)$component['id']]??[],$alerts,$first.' '.$last);
             if(!$selection['value'])continue;$line+=(int)round($selection['total']*100);$components[]=attendee_component_snapshot($component,$selection);
         }
-        $people[]=['first_name'=>$first,'last_name'=>$last,'name'=>$first.' '.$last,'ticket'=>['pricing_row_id'=>$ticket['pricing_row_id']??null,'key'=>attendee_ticket_key($ticket),'label'=>(string)$ticket['label'],'price'=>$price],'components'=>$components,'total'=>$line/100];$total+=$line;
+        $people[]=['first_name'=>$first,'last_name'=>$last,'name'=>$first.' '.$last,'dietary_requirements'=>$dietary,'ticket'=>['pricing_row_id'=>$ticket['pricing_row_id']??null,'key'=>attendee_ticket_key($ticket),'label'=>(string)$ticket['label'],'price'=>$price],'components'=>$components,'total'=>$line/100];$total+=$line;
     }
     if(!$people)$alerts[]=['type'=>'danger','message'=>'Add at least one attendee.'];
     return ['price'=>$total/100,'metadata'=>['contact_email'=>$email,'contact_phone'=>$phone?:null,'attendees'=>$people,'attendee_count'=>count($people),'components'=>$booking]];
@@ -95,7 +99,7 @@ function attendee_component_snapshot(array $component,array $selection): array
 {
     return ['id'=>(int)$component['id'],'label'=>$component['label_override']??$component['name'],'input_kind'=>$component['input_kind'],'value'=>$selection['value'],'line_total'=>round($selection['total'],2)];
 }
-function attendee_options(array $components,string $prefix,array $saved=[],bool $perPerson=false): void
+function attendee_options(array $components,string $prefix,array $saved=[],bool $perPerson=false,?array $dietary=null): void
 {
     echo '<div class="row g-3 mt-0">';
     foreach($components as $component){
@@ -112,6 +116,12 @@ function attendee_options(array $components,string $prefix,array $saved=[],bool 
             echo '</label>';
         }
         echo '</fieldset>';
+    }
+    if($dietary!==null){
+        $index=(string)$dietary['index'];$id='attendee-dietary-'.$index;$error=(string)($dietary['error']??'');
+        echo '<div class="col-12 col-lg-4" data-dietary-field><label class="form-label" for="'.h($id).'">Dietary requirements</label>';
+        if($error!=='')echo '<div class="invalid-feedback d-block" id="'.h($id.'-error').'" data-dietary-error>'.h($error).'</div>';
+        echo '<textarea class="form-control'.($error!==''?' is-invalid':'').'" rows="3" maxlength="1000" id="'.h($id).'" name="attendees['.h($index).'][dietary_requirements]" data-dietary-input placeholder="Please note any special dietary requirements."'.($error!==''?' aria-invalid="true" aria-describedby="'.h($id.'-error').'"':'').'>'.h((string)($dietary['value']??'')).'</textarea></div>';
     }
     echo '</div>';
 }

@@ -24,6 +24,14 @@
         [...box.children].forEach((card, index) => {
             card.querySelector('.attendee-number').textContent = index + 1;
             card.querySelectorAll('[name]').forEach(input => input.name = input.name.replace(/attendees\[(?:\d+|__INDEX__)\]/, `attendees[${index}]`));
+            const dietary = card.querySelector('[data-dietary-input]');
+            if (dietary) {
+                dietary.id = `attendee-dietary-${index}`;
+                const wrapper = dietary.closest('[data-dietary-field]');
+                wrapper.querySelector('label').htmlFor = dietary.id;
+                const error = wrapper.querySelector('[data-dietary-error]');
+                if (error) {error.id = `${dietary.id}-error`;dietary.setAttribute('aria-describedby', error.id);}
+            }
             card.querySelector('.remove-attendee').disabled = box.children.length === 1;
         });
         document.getElementById('add-attendee').disabled = box.children.length >= 100;

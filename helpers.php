@@ -752,7 +752,9 @@ function attendee_booking_details(array $metadata): array
                 $choices[] = trim((string)($component['label'] ?? 'Choice')) . ': ' . implode(', ', $selected);
             }
         }
-        $details[] = ['name' => $name !== '' ? $name : 'Attendee', 'ticket' => $ticket, 'choices' => $choices,
+        $dietary = is_string($attendee['dietary_requirements'] ?? null) ? trim($attendee['dietary_requirements']) : '';
+        if ($dietary !== '') $choices[] = 'Dietary requirements: ' . $dietary;
+        $details[] = ['name' => $name !== '' ? $name : 'Attendee', 'ticket' => $ticket, 'dietary_requirements'=>$dietary, 'choices' => $choices,
             'ticket_price'=>isset($attendee['ticket']['price'])?price_to_number($attendee['ticket']['price']):null,
             'total'=>isset($attendee['total'])?price_to_number($attendee['total']):null];
     }

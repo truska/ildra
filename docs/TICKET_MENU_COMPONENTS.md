@@ -161,3 +161,41 @@ Tests use connection-local temporary tables: a booked event, an open event, the
 £11.90 ticket, unchanged original IDs/full rows and booking snapshots, duplicate
 and forged-edit rejection, rollback, legacy fallback preservation and flexible ride pricing.
 No staging data or real prices are changed by the tests.
+
+## Per-attendee dietary requirements — 8 December 2026
+
+Every attendee in an Attendees-profile event now has an optional Dietary
+requirements textarea, prompting “Please note any special dietary requirements.”
+It shares the Bootstrap row used by menu components: after two courses it fills
+the third desktop column; after three it wraps below; mobile stacks all fields.
+The note stays available and retains its value when the attendee's ticket changes.
+Add/remove operations renumber both names and associated label/error IDs.
+
+The server accepts plain text up to 1,000 characters per attendee, rejects arrays
+and oversized notes with an associated field warning/red border, and retains
+submitted text on a failed booking. Notes are saved in each attendee's metadata
+as `dietary_requirements`; they do not change prices or menu validation. Existing
+saved attendees without that key retain their previous display.
+
+Shared saved-attendee summaries include nonempty notes, escaped as text, through
+the basket, checkout, purchase details, confirmation and email. The organiser
+report and print view use those same saved details, so their dynamic columns
+include Dietary requirements alongside the menu choices. No database migration,
+new configuration, upload storage or email send is required.
+
+Development verification:
+
+```bash
+mkdir -p /tmp/ildra-dietary-fixtures
+php scripts/tests/attendee_ticket_menus.php /tmp/ildra-dietary-fixtures
+node scripts/tests/attendee_dietary.cjs /tmp/ildra-dietary-fixtures
+```
+
+The PHP fixtures check exact per-person values, optional/invalid/1,000-character
+notes, unchanged totals, escaped summaries, actual POST-to-basket metadata,
+failed-submit redisplay, confirmation email and saved organiser-report output.
+The browser checks desktop two/three-course layouts, mobile stacking, ticket
+changes, add/remove numbering, labels and unchanged totals. Existing attendee
+ticket regression checks and syntax/whitespace checks pass. Tests created no real
+bookings and sent no emails. Staging was not deployed or modified by this change;
+follow DEPLOYMENT.md and the development-first source workflow before rollout.

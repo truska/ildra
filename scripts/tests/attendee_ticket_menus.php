@@ -18,9 +18,17 @@ $posted=['contact_email'=>'fixture@example.invalid','contact_phone'=>'123','book
  ['first_name'=>'Adult','last_name'=>'Fixture','ticket'=>'11','choices'=>[1=>101,2=>201,3=>['tampered-hidden-choice'],4=>[401]]],
  ['first_name'=>'Child','last_name'=>'Fixture','ticket'=>'12','choices'=>[1=>101,2=>201,3=>301]],
 ]];
+$posted['attendees'][0]['dietary_requirements']='No nuts & please avoid <sesame>';
+$posted['attendees'][1]['dietary_requirements']='Gluten free';
 $alerts=[];$built=attendee_build_booking($posted,$tickets,$perPerson,$perBooking,$alerts);
 menuCheck(!$alerts&&$built['price']==40,'Mixed tickets/menu adjustments/booking extras total incorrect: '.json_encode($alerts));
 $meta=$built['metadata'];menuCheck(count($meta['attendees'])===2,'Mixed attendees missing');
+menuCheck($meta['attendees'][0]['dietary_requirements']==='No nuts & please avoid <sesame>' && $meta['attendees'][1]['dietary_requirements']==='Gluten free','Dietary notes lost or mixed between attendees');
+$withoutNotes=$posted;foreach($withoutNotes['attendees'] as &$person)unset($person['dietary_requirements']);unset($person);$errors=[];$plain=attendee_build_booking($withoutNotes,$tickets,$perPerson,$perBooking,$errors);menuCheck(!$errors&&$plain['price']===$built['price'],'Optional notes changed pricing');
+foreach([str_repeat('x',1001),['bad'=>'array']] as $invalidNotes){$bad=$posted;$bad['attendees'][0]['dietary_requirements']=$invalidNotes;$errors=[];attendee_build_booking($bad,$tickets,$perPerson,$perBooking,$errors);menuCheck((bool)array_filter($errors,static fn($e)=>($e['field']??'')==='dietary_requirements'),'Malformed/long dietary notes accepted');}
+menuCheck(str_contains(render_attendee_booking_summary($meta),'&lt;sesame&gt;')&&!str_contains(render_attendee_booking_summary($meta),'<sesame>'),'Dietary notes not escaped in saved summaries');
+$maxNotes=$posted;$maxNotes['attendees'][0]['dietary_requirements']=str_repeat('é',1000);$errors=[];attendee_build_booking($maxNotes,$tickets,$perPerson,$perBooking,$errors);menuCheck(!$errors,'Valid 1000-character notes rejected');
+
 menuCheck($meta['attendees'][0]['total']==28&&$meta['attendees'][1]['total']==10,'Per-attendee totals wrong');
 menuCheck(array_column($meta['attendees'][1]['components'],'id')===[3],'Hidden adult choices leaked into child snapshot/price');
 menuCheck($meta['attendees'][0]['ticket']['price']==25&&$meta['attendees'][1]['ticket']['price']==10,'Ticket price snapshots missing');
@@ -47,25 +55,28 @@ $historical=['attendees'=>[['name'=>'Legacy Attendee','ticket'=>['label'=>'Old t
 $old=attendee_booking_details($historical)[0];menuCheck($old['ticket']==='Old ticket'&&$old['choices']===['Old menu: Original meal']&&$old['ticket_price']===null,'Historical metadata changed');
 $order=['booking_ref'=>'FIXTURE','created_at'=>'2026-12-07 12:00:00','contact_name'=>'Fixture','total'=>40,'items'=>[['event_title'=>'Fixture Dinner','booking_type'=>'dinner','price'=>40,'metadata'=>$meta]]];
 $email=render_booking_confirmation_email($order,defaultSiteSettings(),[]);
-foreach(['Adult Awards Dinner','Child fixture ticket','Chicken','Child meal fixture','£25.00','£10.00'] as $expected)menuCheck(str_contains($email['text'],$expected),'Confirmation missing saved detail: '.$expected);
+foreach(['Adult Awards Dinner','Child fixture ticket','Chicken','Child meal fixture','£25.00','£10.00','No nuts & please avoid <sesame>','Gluten free'] as $expected)menuCheck(str_contains($email['text'],$expected),'Confirmation missing saved detail: '.$expected);
 $dir=$argv[1]??'';
 if($dir&&is_dir($dir)&&str_starts_with(realpath($dir),'/tmp/')){
     $root=dirname(__DIR__,2);$source=file_get_contents($root.'/event_attendees.php');
     foreach(['header','header_styles','alerts'] as $view)$source=str_replace("include __DIR__.'/views/$view.php';",'',$source);
     $source=str_replace('__DIR__',var_export($root,true),$source);
-    $render=static function()use($source,$components,$form,$tickets):string{$entryComponents=$components;$entryForm=$form;$classOptions=$tickets;$event=['id'=>990001,'title'=>'Fixture Dinner','event_type_name'=>'Dinner'];$currentUser=['id'=>2,'first_name'=>'Adult','last_name'=>'Fixture','email'=>'fixture@example.invalid'];$basePath='';$navItemEventsUrl='/events';$isLoggedIn=true;$alerts=[];$eventImage=null;$eventImageBatch=null;$_SERVER['REQUEST_METHOD']='GET';$_POST=[];ob_start();eval(substr($source,5));return ob_get_clean();};
+    $render=static function(?array $fixtureComponents=null)use($source,$components,$form,$tickets):string{$entryComponents=$fixtureComponents??$components;$entryForm=$form;$classOptions=$tickets;$event=['id'=>990001,'title'=>'Fixture Dinner','event_type_name'=>'Dinner'];$currentUser=['id'=>2,'first_name'=>'Adult','last_name'=>'Fixture','email'=>'fixture@example.invalid'];$basePath='';$navItemEventsUrl='/events';$isLoggedIn=true;$alerts=[];$eventImage=null;$eventImageBatch=null;$_SERVER['REQUEST_METHOD']='GET';$_POST=[];ob_start();eval(substr($source,5));return ob_get_clean();};
     file_put_contents($dir.'/attendee.html',$render());
+    file_put_contents($dir.'/attendee-two-courses.html',$render(array_values(array_filter($components,static fn($c)=>$c['id']!==1))));
     // Exercise the actual POST controller with the same fixture catalogue and a session-only basket.
     $postSource=str_replace("header('Location: '.\$basePath.'/basket');exit;",'$redirected=true;return;',$source);
     $postController=static function(array $input,bool $open=true)use($postSource,$components,$form,$tickets):array{
         $entryComponents=$components;$entryForm=$form;$classOptions=$tickets;$event=['id'=>990001,'title'=>'Fixture Dinner','event_type_name'=>'Dinner'];$currentUser=['id'=>2,'first_name'=>'Adult','last_name'=>'Fixture'];
         $pdo=null;$basePath='';$navItemEventsUrl='/events';$isLoggedIn=true;$entriesAvailable=$open;$alerts=[];$basket=[];$redirected=false;$eventImage=null;$eventImageBatch=null;
         $_SERVER['REQUEST_METHOD']='POST';$_POST=['action'=>'add_attendee_booking']+$input;$_SESSION=[];
-        ob_start();try{eval(substr($postSource,5));}finally{ob_end_clean();}
-        return ['redirected'=>$redirected,'basket'=>$basket,'alerts'=>$alerts];
+        ob_start();try{eval(substr($postSource,5));$html=ob_get_contents();}finally{ob_end_clean();}
+        return ['redirected'=>$redirected,'basket'=>$basket,'alerts'=>$alerts,'html'=>$html];
     };
     $controllerResult=$postController($posted);menuCheck($controllerResult['redirected']&&$controllerResult['basket'][0]['price']==40,'Actual controller failed mixed booking');
-    menuCheck($controllerResult['basket'][0]['metadata']['attendees'][1]['components'][0]['id']===3,'Actual controller retained hidden menu');
+    menuCheck($controllerResult['basket'][0]['metadata']['attendees'][1]['components'][0]['id']===3 && $controllerResult['basket'][0]['metadata']['attendees'][1]['dietary_requirements']==='Gluten free','Actual controller retained hidden menu');
+    $badDietary=$posted;$badDietary['attendees'][0]['dietary_requirements']=str_repeat('x',1001);$invalid=$postController($badDietary);
+    menuCheck(!$invalid['redirected']&&!$invalid['basket']&&str_contains($invalid['html'],'aria-invalid="true"')&&str_contains($invalid['html'],str_repeat('x',1001)),'Invalid notes not retained/highlighted or basket created');
     $closed=$postController($posted,false);menuCheck(!$closed['redirected']&&!$closed['basket'],'Closed event accepted attendees');
     menuCheck(render_attendee_booking_summary(['rider_name'=>'Ride fixture','class_label'=>'PR'])==='','Ride card gained attendee content');
 
@@ -79,7 +90,7 @@ if($dir&&is_dir($dir)&&str_starts_with(realpath($dir),'/tmp/')){
     function admin_layout_start($title,$key){echo '<html><body>';}
     function admin_layout_end(){echo '</body></html>';}
     ob_start();eval(substr($report,5));$reportHtml=ob_get_clean();file_put_contents($dir.'/report.html',$reportHtml);
-    foreach(['Adult Fixture','Child Fixture','Chicken','Child meal fixture','£25.00','£10.00','£28.00'] as $expected)menuCheck(str_contains($reportHtml,$expected),'Attendee report missing saved detail: '.$expected);
+    foreach(['Adult Fixture','Child Fixture','Chicken','Child meal fixture','£25.00','£10.00','£28.00','Dietary requirements','Gluten free','No nuts &amp; please avoid &lt;sesame&gt;'] as $expected)menuCheck(str_contains($reportHtml,$expected),'Attendee report missing saved detail: '.$expected);
     file_put_contents($dir.'/metadata.json',json_encode($meta,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE));
 }
 echo "PASS: mixed tickets/prices, applicable required/invalid choices, forged hidden choices ignored, snapshots, legacy/ride isolation, stable ticket keys, admin validation, saved confirmation and organiser report. No database writes or emails.\n";

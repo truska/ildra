@@ -1,0 +1,17 @@
+const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
+(async()=>{const dir=process.argv[2];assert.ok(fs.realpathSync(dir).startsWith('/tmp/'));const browser=await chromium.launch({headless:true});
+try{for(const width of [1440,390])for(const fixture of ['attendee-two-courses.html','attendee.html']){
+ const page=await browser.newPage({viewport:{width,height:1100}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>{const u=r.request().url();if(u.includes('bootstrap@5.3.2/dist/css'))return r.fulfill({contentType:'text/css',body:fs.readFileSync('/tmp/ildra-bootstrap-5.3.2.min.css')});if(u.split('?')[0].endsWith('/assets/attendee_booking.js'))return r.fulfill({contentType:'application/javascript',body:fs.readFileSync('assets/attendee_booking.js')});if(u.includes('/event.php'))return r.fulfill({contentType:'text/html',body:fs.readFileSync(dir+'/'+fixture)});return r.abort();});
+ await page.goto('http://attendee.test/event.php');const cards=page.locator('#attendees .attendee');const first=cards.nth(0);await first.locator('select').selectOption('11');const dietary=first.locator('[data-dietary-input]');assert.equal(await dietary.getAttribute('maxlength'),'1000');assert.equal(await dietary.getAttribute('required'),null);
+ const menus=await first.locator('[data-attendee-component]:visible').all();const db=await first.locator('[data-dietary-field]').boundingBox();const boxes=await Promise.all(menus.map(m=>m.boundingBox()));
+ if(width===1440&&fixture==='attendee-two-courses.html'){assert.equal(boxes.length,2);assert.ok(Math.abs(db.y-boxes[0].y)<2&&db.x>boxes[1].x,'Dietary must be third column beside two courses');}
+ if(width===1440&&fixture==='attendee.html')assert.ok(db.y>boxes[2].y,'Dietary must wrap below three courses');
+ if(width===390)assert.ok(db.y>boxes.at(-1).y,'Mobile dietary must stack below menus');
+ const before=await page.locator('#entry-total').innerText();await dietary.fill('No nuts');await dietary.dispatchEvent('change');assert.equal(await page.locator('#entry-total').innerText(),before);
+ await page.locator('#add-attendee').click();const second=cards.nth(1);await second.locator('select').selectOption('12');await second.locator('[data-dietary-input]').fill('Gluten free');
+ await first.locator('select').selectOption('12');assert.equal(await dietary.inputValue(),'No nuts');
+ await first.locator('.remove-attendee').click();assert.equal(await cards.nth(0).locator('[data-dietary-input]').inputValue(),'Gluten free');await page.locator('#add-attendee').click();
+ const snapshot=await page.evaluate(()=>[...document.querySelectorAll('#attendees [data-dietary-input]')].map(el=>({name:el.name,id:el.id,value:el.value,label:el.closest('[data-dietary-field]').querySelector('label').htmlFor})));
+ assert.deepEqual(snapshot.map(s=>s.name),['attendees[0][dietary_requirements]','attendees[1][dietary_requirements]']);assert.equal(new Set(snapshot.map(s=>s.id)).size,2);assert.ok(snapshot.every(s=>s.id===s.label));assert.equal(snapshot[0].value,'Gluten free');assert.equal(snapshot[1].value,'');assert.deepEqual(errors,[]);await page.close();
+}console.log('Dietary browser checks passed: two/three-course desktop layout, mobile stacking, per-attendee notes, ticket switching, add/remove renumbering, unique labels and unchanged totals.');}finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});

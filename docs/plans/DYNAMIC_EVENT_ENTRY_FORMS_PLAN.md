@@ -333,3 +333,14 @@ confirmation/email and the organiser report. Existing bookings and ride entry
 remain unchanged. See [Ticket menu configuration and deployment](../TICKET_MENU_COMPONENTS.md).
 The AGM/Awards Dinner 2027 data remains on staging; child price/menu/age details
 are not inferred from development test fixtures.
+
+## Optional dietary notes per attendee — 8 December 2026
+
+Attendee forms now append a Dietary requirements textarea to each attendee's
+menu grid, using the third desktop column beside two courses and wrapping after
+three. Notes (maximum 1,000 characters) remain attached to that attendee across
+ticket changes and add/remove operations. They persist in existing booking
+metadata, are validated without affecting totals, and display in saved summaries,
+confirmation/email and organiser reports. See TICKET_MENU_COMPONENTS.md for
+implementation, verification and deployment scope. No schema change or staging
+data operation was performed.
