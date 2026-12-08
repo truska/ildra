@@ -29,6 +29,15 @@ $members = $isLoggedIn ? array_values(array_filter(
 )) : [];
 $preselectedMemberId = max(0, (int)($_GET['member_id'] ?? 0));
 $preselectedMembershipTypeId = max(0, (int)($_GET['membership_type_id'] ?? 0));
+$membershipTypes = fetchPublicMembershipTypes($pdo);
+$preselectedPerson = null;
+foreach ($members as $member) {
+    if ((int)$member['id'] === $preselectedMemberId) $preselectedPerson = $member;
+}
+if (!array_filter($membershipTypes, static fn(array $type): bool => (int)$type['id'] === $preselectedMembershipTypeId)) {
+    $preselectedMembershipTypeId = 0;
+}
+
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'add_membership') {
     if (!$isLoggedIn) {
@@ -38,9 +47,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
     }
 
     $typeId = (int)($_POST['membership_type_id'] ?? 0);
-    $membership = fetchMembershipTypeById($pdo, $typeId);
+    $membership = null;
+    foreach ($membershipTypes as $type) {
+        if ((int)$type['id'] === $typeId) $membership = $type;
+    }
     if (!$membership) {
-        $alerts[] = ['type' => 'danger', 'message' => 'Membership not found.'];
+        $alerts[] = ['type' => 'danger', 'message' => 'Please choose an available membership type.'];
     } elseif (membershipIsAdminAllocated($membership)) {
         $alerts[] = ['type' => 'warning', 'message' => 'This membership is allocated by an administrator and cannot be purchased online.'];
     } else {
@@ -135,7 +147,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
     }
 }
 
-$membershipTypes = fetchPublicMembershipTypes($pdo);
 $navItemEventsUrl = $basePath . '/events';
 ?>
 <!DOCTYPE html>

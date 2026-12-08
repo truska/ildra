@@ -270,3 +270,23 @@ copied into production as actual purchases.
 Event entry continues to check the event year, as confirmed by the user.
 The existing 1 November rollover allows next year's logbooks to cover current
 year events early; current-year logbooks do not cover next-year events.
+
+## Expanded users/People rehearsal — 8 December 2026
+
+The CLI account importer supports an optional `Membership Year`/`membership_year`
+column. A nonempty valid year creates a zero-amount, unknown-category entitlement
+(`membership_type_id=0`, unknown purchase date NULL); it allocates no member
+number, financial transaction, booking or email. Blank year means no membership.
+The member chooses a published current category on actual renewal. Category
+privileges cannot be inferred from this export, so their snapshots are zero.
+`--allow-incomplete-names` is an explicit opt-in for onboarding to collect missing
+names; without it, the existing strict validation remains. Originals stay private.
+Existing exact accounts/People and entitlements are preserved; conflicting
+memberships stop the batch. The writer rechecks source hashes and preserves all
+other tables, including the membership-number setting, inside its transaction.
+
+The authorized full development rehearsal imported 732 users/People and 65
+2026 entitlements; totals are 733 users and 733 People including the untouched
+protected account. No numbers were allocated; next member number remains 2001.
+See GO_LIVE_RUNBOOK.md for exact commands, hashes, backups and the inspection gate.
+No invitations, horse imports, legacy balances or staging operations were run.

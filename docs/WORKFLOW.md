@@ -1271,3 +1271,27 @@ Validation: PHP syntax, Git whitespace and temporary-table
 `php scripts/tests/logbook_product.php` checks pass, including first number,
 sequential allocation, renewal after a gap, duplicate protection and rollback.
 No real horse numbers, purchases, imports or emails were created by testing.
+
+## Membership renewal with unknown or retired categories — 8 December 2026
+
+Account membership-history Renew remains available when the prior category is
+unknown or no longer publicly purchasable. It opens `/memberships?member_id=...`
+with that owned person preselected and asks the user to choose a current type.
+Only an existing published, online-purchasable category ID can be preselected;
+no replacement is inferred by matching name or broad senior/junior category.
+Previously renewed history and administrator-allocated membership restrictions
+retain their existing guards. People-table renewal already opens the choices.
+The purchase endpoint rejects types absent from the current public choices.
+
+For the approved CSV, 65 `Membership Year=2026` rows represent imported 2026
+entitlements with unknown type and no membership number until actual renewal.
+The importer must not invent categories, payments or allocate numbers; blank
+years confer no membership. First new membership numbering remains 2001.
+The membership-category choice is reusable for future years and is independent
+of the renewal year, which still follows the configured rollover date.
+
+Validation: `php scripts/tests/membership_renewal_choice.php` checks actual
+Account renewal-link logic for unknown/deleted/existing categories, current and
+previous history, unavailable choices and 2027–2030 rollover renewals. PHP
+syntax and Git whitespace checks pass. No imports, entitlements, numbers,
+payments or emails were created by this change.

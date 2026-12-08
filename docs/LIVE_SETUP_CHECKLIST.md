@@ -5,6 +5,10 @@ live state: live has not been inspected or changed. Follow [DEPLOYMENT.md](DEPLO
 for the full deployment baseline. Scope: the recent onboarding, preferences,
 membership display and related event/image/admin work.
 
+Use [GO_LIVE_RUNBOOK.md](GO_LIVE_RUNBOOK.md) for the agreed CLI clear-out and
+manual inspection gates. The 8 December development clear-out and users/People
+import are complete; imported-data inspection is pending. Staging is unchanged.
+
 ## Before deployment
 
 - [ ] Confirm the destination hostname, database and release commit. Back up the

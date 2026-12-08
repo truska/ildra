@@ -3144,6 +3144,19 @@ function annual_renewal_state(int $latestYear, string $itemLabel, string $buyLab
     return $status;
 }
 
+/** Only an available existing category can be preselected; never guess a replacement. */
+function membership_renewal_type(array $purchase, array $availableTypes): ?array
+{
+    $id = (int)($purchase['membership_type_id'] ?? 0);
+    if ($id <= 0) return null;
+    foreach ($availableTypes as $type) {
+        if ((int)($type['id'] ?? 0) === $id
+            && ($type['status'] ?? '') === 'published'
+            && !membershipIsAdminAllocated($type)) return $type;
+    }
+    return null;
+}
+
 function membership_renewal_state(int $latestYear, array $settings = [], ?DateTimeImmutable $today = null): array
 {
     $today = $today ?? new DateTimeImmutable('today');

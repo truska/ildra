@@ -267,6 +267,9 @@ admin_layout_start('Users', 'users');
             </tbody>
         </table>
     </div>
+    <div class="d-flex justify-content-end mt-3">
+        <?php echo admin_table_pagination($table); ?>
+    </div>
 </div>
 <?php foreach ($allUsers as $userRow): ?>
 <div class="modal fade" id="editUserModal<?php echo (int)$userRow['id']; ?>" tabindex="-1" aria-labelledby="editUserModalLabel<?php echo (int)$userRow['id']; ?>" aria-hidden="true">

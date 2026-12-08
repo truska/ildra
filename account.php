@@ -1472,23 +1472,12 @@ $accountIntroAutoOpen = false;
 	                                    $renewalType = null;
 	                                    $isAdminAllocated = membershipIsAdminAllocated(['name' => $purchase['membership_name'] ?? '', 'admin_allocation_only' => $purchase['admin_allocation_only'] ?? 0]);
                                     $renewalActionEnabled = $renewalActionEnabled && !$isAdminAllocated;
-	                                    if ($renewalActionEnabled) {
-	                                        $sourceNameKey = strtolower(trim((string)preg_replace('/\\b(?:19|20)\\d{2}\\b/', '', (string)($purchase['membership_name'] ?? ''))));
-	                                        $sourceTypeKey = strtolower(trim((string)($purchase['membership_type_key'] ?? '')));
-	                                        $fallbackTypes = [];
-	                                        foreach ($renewalMembershipTypes as $candidateType) {
-	                                            $candidateNameKey = strtolower(trim((string)preg_replace('/\\b(?:19|20)\\d{2}\\b/', '', (string)($candidateType['name'] ?? ''))));
-	                                            if ($sourceNameKey !== '' && $candidateNameKey === $sourceNameKey) {
-	                                                $renewalType = $candidateType;
-	                                                break;
-	                                            }
-	                                            if ($sourceTypeKey !== '' && strtolower((string)($candidateType['type'] ?? '')) === $sourceTypeKey) $fallbackTypes[] = $candidateType;
-	                                        }
-	                                        if (!$renewalType && count($fallbackTypes) === 1) $renewalType = $fallbackTypes[0];
-	                                    }
+                                    if ($renewalActionEnabled) {
+                                        $renewalType = membership_renewal_type($purchase, $renewalMembershipTypes);
+                                    }
 	                                    $renewUrl = $renewalType
 	                                        ? $basePath . '/memberships?member_id=' . $memberId . '&membership_type_id=' . (int)$renewalType['id'] . '#membership-type-' . (int)$renewalType['id']
-	                                        : ($isPrevious && !$hasRenewed && !$isAdminAllocated ? $basePath . '/memberships?member_id=' . $memberId : '');
+	                                        : ($renewalActionEnabled && $memberId > 0 ? $basePath . '/memberships?member_id=' . $memberId : '');
 	                                    $renewDisabled = !$renewalActionEnabled || (!$isPrevious && $renewUrl === '');
 	                                    $renewTitle = $hasRenewed
 	                                        ? 'This membership has been renewed'

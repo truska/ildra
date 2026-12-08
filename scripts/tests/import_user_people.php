@@ -4,7 +4,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require dirname(__DIR__).'/import_user_people.php';
 function verifyImport(bool $ok): void { if (!$ok) throw new RuntimeException('Import assertion failed.'); }
 $a=[];$p=createPdo(require dirname(__DIR__,3).'/private/config.php',$a);if(!$p)throw new RuntimeException('Database unavailable');
-foreach (['users','people'] as $t) {
+foreach (['users','people','membership_purchases'] as $t) {
     $p->exec("CREATE TEMPORARY TABLE import_test_seed LIKE `$t`");
     $p->exec("CREATE TEMPORARY TABLE `$t` LIKE import_test_seed");
     $p->exec("DROP TEMPORARY TABLE import_test_seed");
@@ -26,5 +26,23 @@ try {
     verifyImport(readAccountCsv($path)[0]['email']==='fixture@example.com');
     file_put_contents($path,"fixture@example.com,Test,Person\n",FILE_APPEND);
     try { readAccountCsv($path);throw new LogicException('Duplicate accepted'); } catch (RuntimeException $e) {}
+    file_put_contents($path,"Email Address,First Name,Surname,Membership Year\nnew@example.invalid,New,Member,2026\nmissing@example.invalid,,,\n");
+    try { readAccountCsv($path); throw new LogicException('Missing names silently accepted'); } catch (RuntimeException $e) {}
+    $rows=readAccountCsv($path,true);
+    verifyImport($rows[0]['membership_year']===2026 && $rows[1]['membership_year']===null && $rows[1]['first_name']==='');
+    $plan=previewAccountCsv($p,$rows);
+    $p->beginTransaction();
+    $result=applyAccountCsvPlan($p,$plan);
+    verifyImport(count($result)===2 && $result[0]['created_membership'] && !$result[1]['created_membership']);
+    $membership=$p->query('SELECT * FROM membership_purchases')->fetch();
+    verifyImport((int)$membership['membership_type_id']===0 && (int)$membership['membership_year']===2026 && (float)$membership['amount']===0.0 && $membership['purchased_at']===null);
+    verifyImport($p->query('SELECT member_number FROM people WHERE id='.(int)$result[0]['person_id'])->fetchColumn()===null);
+    $repeat=applyAccountCsvPlan($p,previewAccountCsv($p,$rows));
+    verifyImport(!$repeat[0]['created_user'] && !$repeat[0]['created_person'] && !$repeat[0]['created_membership']);
+    verifyImport((int)$p->query('SELECT COUNT(*) FROM membership_purchases')->fetchColumn()===1);
+    $p->rollBack();
+    verifyImport((int)$p->query('SELECT COUNT(*) FROM membership_purchases')->fetchColumn()===0);
+    file_put_contents($path,"Email Address,First Name,Surname,Membership Year\nbad@example.invalid,Test,Person,not-a-year\n");
+    try { readAccountCsv($path); throw new LogicException('Invalid year accepted'); } catch (RuntimeException $e) {}
 } finally { unlink($path); }
-echo "PASS: BOM/header handling, normalisation, duplicates, preserved user, rerun matching and ownership conflicts (temporary tables only).\n";
+echo "PASS: CSV/BOM validation, optional year, explicit incomplete-name policy, protected identity preservation, unknown-category entitlements without numbers, idempotent rerun, rollback and ownership conflicts (temporary tables only).\n";
