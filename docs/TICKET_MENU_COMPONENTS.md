@@ -199,3 +199,49 @@ changes, add/remove numbering, labels and unchanged totals. Existing attendee
 ticket regression checks and syntax/whitespace checks pass. Tests created no real
 bookings and sent no emails. Staging was not deployed or modified by this change;
 follow DEPLOYMENT.md and the development-first source workflow before rollout.
+
+## Attendee choice and quantity reports — 8 December 2026
+
+Admin → Events → Entries shows **Attendee Reports** for attendee-profile events
+only. Ride events keep their existing organiser/rider reports. The attendee
+report endpoint retains its existing admin and event-organiser access checks.
+
+Two tabs are available:
+
+- **Attendee choices:** an alphabetical named list with ticket, booking reference,
+  one column per saved choice group and dietary notes. The admin screen also
+  retains booking contact and saved ticket/attendee amounts. Printed attendee
+  lists omit these internal contact/price columns, making them suitable for
+  handing out at an event or to a venue.
+- **Choice totals:** total attendees by ticket and a table of choice group,
+  selected option and quantity. Multi-select components count each selected
+  option separately, rather than counting a comma-separated combination as one
+  option. Dietary prose is a separate named requirements list, not an option
+  quantity. This wording also suits non-food choices such as workshop sessions.
+
+**Print this report** opens the selected report. **Print both reports** produces
+choice totals followed by the named list, with a page break between reports.
+Print / Save PDF uses the browser printer dialog. Long reports can span multiple
+pages, with repeated table headers. Print views use landscape A4 styling.
+
+Reports use saved booking metadata and exclude withdrawn booking items and
+other events; they never recalculate previous choices from the current menu.
+Old attendee snapshots without prices, choices or dietary notes remain readable.
+There is no database migration or new event configuration.
+
+Validation:
+
+```bash
+mkdir -p /tmp/ildra-report-fixtures
+php scripts/tests/attendee_reports.php /tmp/ildra-report-fixtures
+node scripts/tests/attendee_reports.cjs /tmp/ildra-report-fixtures
+```
+
+SQLite fixtures and actual controller/partials verify mixed tickets, individual
+option counts, legacy attendees, named/quantity/combined print modes, escaped
+notes, excluded withdrawals/other events, empty lists and omitted internal print
+columns. Browser checks pass report navigation, desktop/mobile containment and
+print rendering. The combined short fixture PDF contains two page objects.
+Existing attendee menu/controller/email/report tests, syntax and whitespace
+checks pass. No real bookings or staging records were changed. Deploy tested
+source from development before this appears on the staging AGM/dinner event.

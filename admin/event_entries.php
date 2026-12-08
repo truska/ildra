@@ -618,7 +618,7 @@ admin_layout_start($pageTitle, $organiserView ? 'ride_organiser' : 'events');
         <a class="btn btn-outline-secondary has-icon" href="<?php echo h($entriesBackUrl); ?>"><i class="fa-solid fa-arrow-left btn-icon"></i><span class="btn-label">Back To Events</span></a>
         <?php if ($event): ?>
             <?php if ($isAttendeeEvent): ?>
-                <a class="btn btn-outline-primary has-icon" href="attendee_report.php?event_id=<?php echo (int)$eventId; ?>" rel="noopener"><i class="fa-solid fa-print btn-icon"></i><span class="btn-label">Event Organiser List</span></a>
+                <a class="btn btn-outline-primary has-icon" href="attendee_report.php?event_id=<?php echo (int)$eventId; ?>" rel="noopener"><i class="fa-solid fa-print btn-icon"></i><span class="btn-label">Attendee Reports</span></a>
             <?php else: ?>
                 <a class="btn btn-outline-primary has-icon" href="event_entries.php?event_id=<?php echo (int)$eventId; ?>&amp;print=organiser_list<?php echo h($organiserContext); ?>" target="_blank" rel="noopener"><i class="fa-solid fa-print btn-icon"></i><span class="btn-label">Entry Organiser List</span></a>
                 <a class="btn btn-outline-primary has-icon" href="event_entries.php?event_id=<?php echo (int)$eventId; ?>&amp;print=rider_info_list<?php echo h($organiserContext); ?>" target="_blank" rel="noopener"><i class="fa-solid fa-print btn-icon"></i><span class="btn-label">Entry Rider Info List</span></a>

@@ -86,6 +86,7 @@ if($dir&&is_dir($dir)&&str_starts_with(realpath($dir),'/tmp/')){
     $pdo->exec('CREATE TABLE bookings(new_id INTEGER,booking_ref TEXT,created_at TEXT,contact_name TEXT,contact_email TEXT,contact_phone TEXT)');
     $pdo->exec("INSERT INTO bookings VALUES(1,'FIXTURE','2026-12-07 12:00:00','Fixture','fixture@example.invalid','123')");$pdo->prepare('INSERT INTO booking_items VALUES(1,1,990001,0,?)')->execute([json_encode($meta)]);
     $report=file_get_contents($root.'/admin/attendee_report.php');$report=str_replace("require __DIR__ . '/_bootstrap.php';",'',$report);$report=str_replace('$event = $eventId ? fetchEventById($pdo, $eventId) : null;',"\$event=['id'=>990001,'title'=>'Fixture Dinner','form_profile'=>'attendees','event_date'=>'2027-01-01'];",$report);
+    $report=str_replace('__DIR__',var_export($root.'/admin',true),$report);
     $currentUser=['role'=>'admin'];$_GET=['event_id'=>990001];
     function admin_layout_start($title,$key){echo '<html><body>';}
     function admin_layout_end(){echo '</body></html>';}

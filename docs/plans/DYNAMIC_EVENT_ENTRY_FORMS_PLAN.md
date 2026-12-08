@@ -344,3 +344,13 @@ metadata, are validated without affecting totals, and display in saved summaries
 confirmation/email and organiser reports. See TICKET_MENU_COMPONENTS.md for
 implementation, verification and deployment scope. No schema change or staging
 data operation was performed.
+
+## Choice totals and named attendee reports — 8 December 2026
+
+Attendee-profile event Entries now links to Attendee Reports with separate named
+choices and option-quantity tabs, individual print views and a combined print
+view starting each report on a new page. Quantities count individual saved
+options, including multiple selections, rather than option combinations. Dietary
+requirements remain a separate named list. Existing event/organiser permissions,
+withdrawal exclusions and saved-history behaviour remain. No schema change is
+required; see TICKET_MENU_COMPONENTS.md for the interface and fixture checks.

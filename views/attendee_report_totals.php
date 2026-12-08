@@ -1,0 +1,9 @@
+<section class="attendee-report-section" aria-labelledby="choice-totals-heading">
+<h2 id="choice-totals-heading" class="h5">Choice totals</h2>
+<p><?php echo (int)$report['attendee_count']; ?> attendees · Quantities are counted for each selected option.</p>
+<div class="table-responsive"><table class="table table-sm" data-admin-table-static><thead><tr><th>Ticket</th><th class="text-end">Attendees</th></tr></thead><tbody><?php foreach($report['tickets'] as $ticket=>$quantity): ?><tr><td><?php echo h((string)$ticket); ?></td><td class="text-end"><?php echo (int)$quantity; ?></td></tr><?php endforeach; ?><?php if(!$report['tickets']): ?><tr><td colspan="2">No current attendee bookings for this event.</td></tr><?php endif; ?></tbody></table></div>
+<?php if($report['totals']): ?><div class="table-responsive"><table class="table table-sm" data-admin-table-static><thead><tr><th>Choice group</th><th>Selected option</th><th class="text-end">Quantity</th></tr></thead><tbody>
+<?php foreach($report['totals'] as $label=>$options): ?><?php foreach($options as $value=>$quantity): ?><tr><td><?php echo h((string)$label); ?></td><td><?php echo h((string)$value); ?></td><td class="text-end"><?php echo (int)$quantity; ?></td></tr><?php endforeach; ?><?php endforeach; ?>
+</tbody></table></div><?php else: ?><p>No saved option selections for this event.</p><?php endif; ?>
+<?php if($report['dietary']): ?><h3 class="h6 mt-4">Dietary requirements</h3><div class="table-responsive"><table class="table table-sm" data-admin-table-static><thead><tr><th>Attendee</th><th>Ticket</th><th>Requirements</th></tr></thead><tbody><?php foreach($report['dietary'] as $row): ?><tr><td><?php echo h($row['name']); ?></td><td><?php echo h($row['ticket']); ?></td><td class="dietary-note"><?php echo h($row['dietary_requirements']); ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+</section>
