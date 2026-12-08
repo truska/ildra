@@ -1250,3 +1250,24 @@ Schema setup adds News/FAQ flags automatically before use; equivalent SQL (inclu
 `php scripts/tests/content_archives.php` verifies actual list queries, exact
 confirmation, restore state, archive templates, escaping and public exclusion
 using an in-memory database. No application content is changed during testing.
+
+## Permanent horse logbook numbers — 8 December 2026
+
+Horses have a unique nullable `logbook_number`, allocated from 1001 by
+`saveHorseLogbookPurchase()` when the first purchase/renewal after this change
+is saved. Existing entitlements and CSV imports do not allocate numbers.
+Annual expiry, non-renewal, archive, sharing and ownership changes retain the
+number. Account Horses (active and archived) shows Logbook# after Name;
+Colour and Sex remain editable but are removed from these tables.
+
+The `next_horse_logbook_number` site setting is a locked allocation counter;
+keep it across ordinary resets/deletions to prevent number reuse. A unique
+horse column and transactional purchase/counter updates protect simultaneous
+allocations and rollback. Bootstrap adds the column and seeds the counter;
+`migrations/2026-12-08-horse-logbook-numbers.sql` is the equivalent manual SQL.
+Schema setup must precede an enclosing purchase transaction.
+
+Validation: PHP syntax, Git whitespace and temporary-table
+`php scripts/tests/logbook_product.php` checks pass, including first number,
+sequential allocation, renewal after a gap, duplicate protection and rollback.
+No real horse numbers, purchases, imports or emails were created by testing.

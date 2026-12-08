@@ -3441,6 +3441,7 @@ function ensureHorsesTables(?PDO $pdo): void
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             owner_user_id INT UNSIGNED NOT NULL,
             name VARCHAR(255) NOT NULL,
+            logbook_number INT UNSIGNED NULL UNIQUE,
             owner_name VARCHAR(255) NULL,
             dob DATE NULL,
             year_of_birth VARCHAR(10) NULL,
@@ -3459,6 +3460,7 @@ function ensureHorsesTables(?PDO $pdo): void
             INDEX (is_archived)
         ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
     ");
+    $pdo->exec("INSERT IGNORE INTO site_settings (setting_key, setting_value, updated_at) VALUES ('next_horse_logbook_number', '1001', NOW())");
     // Qualification lookup
     $pdo->exec("
         CREATE TABLE IF NOT EXISTS horse_qualifications (
@@ -3475,6 +3477,7 @@ function ensureHorsesTables(?PDO $pdo): void
     }
     // Backfill columns if missing on upgraded installs.
     $maybeAddCols = [
+        "ALTER TABLE horses ADD COLUMN logbook_number INT UNSIGNED NULL UNIQUE",
         "ALTER TABLE horses ADD COLUMN owner_name VARCHAR(255) NULL",
         "ALTER TABLE horses ADD COLUMN qualification_id INT UNSIGNED NULL",
         "ALTER TABLE horses ADD COLUMN passport_issuer VARCHAR(32) NULL",
@@ -3642,7 +3645,7 @@ function fetchHorsesForUser(?PDO $pdo, int $ownerUserId, bool $includeArchived =
     ensureShareTables($pdo);
     $where = $includeArchived ? '' : ' AND is_archived = 0';
     $stmt = $pdo->prepare("
-        SELECT id, owner_user_id, name, owner_name, dob, year_of_birth, breed, colour, qualification_id, passport_issuer, passport_number, sex, height_cm, flu_vac_date, is_archived, 0 AS is_linked, 'owner' AS link_permission
+        SELECT id, owner_user_id, logbook_number, name, owner_name, dob, year_of_birth, breed, colour, qualification_id, passport_issuer, passport_number, sex, height_cm, flu_vac_date, is_archived, 0 AS is_linked, 'owner' AS link_permission
         FROM horses
         WHERE owner_user_id = :uid
           AND id <> 1{$where}
@@ -3657,6 +3660,7 @@ function fetchHorsesForUser(?PDO $pdo, int $ownerUserId, bool $includeArchived =
             h.id,
             h.owner_user_id,
             h.name,
+            h.logbook_number,
             NULL AS dob,
             NULL AS year_of_birth,
             NULL AS breed,
@@ -5044,8 +5048,9 @@ function horse_logbook_renewal_state(array $logbooks, array $settings = [], ?Dat
         if ($year === $requiredYear && in_array($status, ['active', 'pending'], true)) $hasCurrent = true;
         if ($year > $requiredYear && ($futureYear === 0 || $year < $futureYear)) $futureYear = $year;
     }
-    if ($hasCurrent) return ['class'=>'text-success','icon'=>'fa-solid fa-circle-check','label'=>'Valid','title'=>'Logbook valid for ' . $requiredYear,'action_label'=>'Current Logbook','action_enabled'=>false,'action_title'=>'Already valid for ' . $requiredYear . '.'];
+    if ($hasCurrent) return ['class'=>'text-success','icon'=>'fa-solid fa-circle-check','label'=>'Valid ' . $requiredYear,'title'=>'Logbook valid for ' . $requiredYear,'action_label'=>'Current Logbook','action_enabled'=>false,'action_title'=>'Already valid for ' . $requiredYear . '.'];
     if ($futureYear > 0) return ['class'=>'text-warning','icon'=>'fa-solid fa-clock','label'=>$futureYear . ' renewal purchased','title'=>'A future logbook has been purchased, but a ' . $requiredYear . ' logbook is still required.','action_label'=>$actionLabel,'action_enabled'=>true,'action_title'=>'Buy the ' . $requiredYear . ' logbook.'];
+    if ($logbooks) return ['class'=>'text-warning','icon'=>'fa-solid fa-triangle-exclamation','label'=>'Renewal due','title'=>'Logbook renewal is due for ' . $requiredYear,'action_label'=>$actionLabel,'action_enabled'=>true,'action_title'=>'Renew logbook for ' . $requiredYear];
     return ['class'=>'text-danger','icon'=>'fa-solid fa-circle-xmark','label'=>'No logbook','title'=>'No logbook has been purchased for ' . $requiredYear . '.','action_label'=>$actionLabel,'action_enabled'=>true,'action_title'=>'Buy the ' . $requiredYear . ' logbook.'];
 }
 
@@ -5066,8 +5071,16 @@ function saveHorseLogbookPurchase(?PDO $pdo, array $data, array &$alerts): bool
         $alerts[] = ['type' => 'danger', 'message' => 'Horse, logbook type and year are required.'];
         return false;
     }
-    $type = fetchPurchasableHorseLogbookType($pdo, getSiteSettings($pdo));
-    $requiredYear = horse_logbook_purchase_year(getSiteSettings($pdo));
+    // Schema helpers issue DDL; keep them outside an existing checkout transaction.
+    if ($pdo->inTransaction()) {
+        $stored = $pdo->query("SELECT setting_key,setting_value FROM site_settings")->fetchAll(PDO::FETCH_KEY_PAIR);
+        $settings = array_merge(defaultSiteSettings(), $stored);
+        $type = $pdo->query("SELECT * FROM horse_logbook_types WHERE status='published' ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    } else {
+        $settings = getSiteSettings($pdo);
+        $type = fetchPurchasableHorseLogbookType($pdo, $settings);
+    }
+    $requiredYear = horse_logbook_purchase_year($settings);
     if (!$type || (int)$type['id'] !== $typeId || $validYear !== $requiredYear) {
         $alerts[] = ['type' => 'danger', 'message' => 'This horse logbook is not available for the current renewal year.'];
         return false;
@@ -5076,11 +5089,27 @@ function saveHorseLogbookPurchase(?PDO $pdo, array $data, array &$alerts): bool
         $status = 'active';
     }
 
+    $ownTransaction = !$pdo->inTransaction();
     try {
-        ensureHorseLogbookTables($pdo);
+        if ($ownTransaction) {
+            ensureHorsesTables($pdo);
+            ensureHorseLogbookTables($pdo);
+            $pdo->beginTransaction();
+        } else {
+            $pdo->exec("SAVEPOINT horse_logbook_purchase");
+        }
+        // One counter lock serializes allocation across concurrent purchases.
+        $counter = $pdo->query("SELECT setting_value FROM site_settings WHERE setting_key='next_horse_logbook_number' FOR UPDATE")->fetchColumn();
+        if ($counter === false) throw new PDOException("Missing horse logbook counter");
+        $horse = $pdo->prepare("SELECT logbook_number FROM horses WHERE id=? AND id<>1 FOR UPDATE");
+        $horse->execute([$horseId]);
+        $record = $horse->fetch(PDO::FETCH_ASSOC);
+        if (!$record) throw new PDOException("Horse unavailable");
         $duplicate = $pdo->prepare("SELECT 1 FROM horse_logbook_purchases WHERE horse_id = :horse_id AND valid_year = :valid_year LIMIT 1");
         $duplicate->execute([':horse_id' => $horseId, ':valid_year' => $validYear]);
         if ($duplicate->fetchColumn()) {
+            if ($ownTransaction) $pdo->rollBack();
+            else $pdo->exec("ROLLBACK TO SAVEPOINT horse_logbook_purchase");
             $alerts[] = ['type' => 'warning', 'message' => 'That horse already has a logbook for this year.'];
             return false;
         }
@@ -5096,8 +5125,20 @@ function saveHorseLogbookPurchase(?PDO $pdo, array $data, array &$alerts): bool
             ':amount' => $amount,
             ':status' => $status,
         ]);
+        if (empty($record['logbook_number'])) {
+            $maximum = (int)$pdo->query("SELECT COALESCE(MAX(logbook_number),1000) FROM horses")->fetchColumn();
+            $number = max(1001, (int)$counter, $maximum + 1);
+            $pdo->prepare("UPDATE horses SET logbook_number=? WHERE id=? AND logbook_number IS NULL")->execute([$number, $horseId]);
+            $pdo->prepare("UPDATE site_settings SET setting_value=?, updated_at=NOW() WHERE setting_key='next_horse_logbook_number'")->execute([$number + 1]);
+        }
+        if ($ownTransaction) $pdo->commit();
+        else $pdo->exec("RELEASE SAVEPOINT horse_logbook_purchase");
         return true;
     } catch (PDOException $e) {
+        if ($pdo->inTransaction()) {
+            if ($ownTransaction) $pdo->rollBack();
+            else $pdo->exec("ROLLBACK TO SAVEPOINT horse_logbook_purchase");
+        }
         $alerts[] = ['type' => 'danger', 'message' => 'Could not save logbook purchase.'];
         return false;
     }

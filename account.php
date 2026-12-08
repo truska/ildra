@@ -828,8 +828,6 @@ $accountIntroAutoOpen = false;
                 white-space: normal;
             }
             .horse-breed-column,
-            .horse-colour-column,
-            .horse-sex-column,
             .horse-actions-column { display: none; }
             .account-horses-table th,
             .account-horses-table td {
@@ -1809,18 +1807,17 @@ $accountIntroAutoOpen = false;
                                             <thead class="table-light">
                                                 <tr>
                                                     <th>Name</th>
-                                                    <th>Year</th>
-                                                    <th class="horse-breed-column">Breed</th>
-                                                    <th class="horse-colour-column">Colour</th>
-                                                    <th>Qualification</th>
-                                                    <th class="horse-sex-column">Sex</th>
+                                                    <th>Logbook#</th>
                                                     <th>Logbook</th>
+                                                    <th>Birth Year</th>
+                                                    <th class="horse-breed-column">Breed</th>
+                                                    <th>Qualification</th>
                                                     <th class="text-end horse-actions-column">Actions</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
                                                 <?php if (!$activeHorses): ?>
-                                                    <tr><td colspan="8" class="text-muted small">No horses yet.</td></tr>
+                                                    <tr><td colspan="7" class="text-muted small">No horses yet.</td></tr>
                                                 <?php endif; ?>
 	                                                <?php foreach ($activeHorses as $h): ?>
                                                     <?php
@@ -1833,17 +1830,16 @@ $accountIntroAutoOpen = false;
                                                             <?php echo h($h['name'] ?? ''); ?>
                                                             <?php if (!empty($h['is_linked'])): ?><span class="linked-badge ms-1">link</span><?php endif; ?>
                                                         </td>
-                                                        <td class="text-muted small"><?php echo h($h['year_of_birth'] ?? '—'); ?></td>
-                                                        <td class="text-muted small horse-breed-column"><?php echo h($h['breed'] ?? '—'); ?></td>
-                                                        <td class="text-muted small horse-colour-column"><?php echo h($h['colour'] ?? '—'); ?></td>
-                                                        <td class="text-muted small"><?php echo h($horseQualificationLookup[(int)($h['qualification_id'] ?? 0)] ?? '—'); ?></td>
-                                                        <td class="text-muted small horse-sex-column"><?php echo h($h['sex'] ?? '—'); ?></td>
+                                                        <td class="small"><?php echo h($h['logbook_number'] ?? '—'); ?></td>
                                                         <td class="small">
                                                             <span class="<?php echo h($logbookStatus['class']); ?> d-inline-flex align-items-center gap-1" title="<?php echo h($logbookStatus['title']); ?>">
                                                                 <i class="<?php echo h($logbookStatus['icon']); ?>" aria-hidden="true"></i>
                                                                 <span class="small"><?php echo h($logbookStatus['label']); ?></span>
                                                             </span>
                                                         </td>
+                                                        <td class="text-muted small"><?php echo h($h['year_of_birth'] ?? '—'); ?></td>
+                                                        <td class="text-muted small horse-breed-column"><?php echo h($h['breed'] ?? '—'); ?></td>
+                                                        <td class="text-muted small"><?php echo h($horseQualificationLookup[(int)($h['qualification_id'] ?? 0)] ?? '—'); ?></td>
                                                         <td class="text-end horse-actions-column">
                                                             <?php if (!empty($h['is_linked'])): ?>
                                                                 <form method="post" class="d-inline">
@@ -1859,7 +1855,7 @@ $accountIntroAutoOpen = false;
                                                                         <input type="hidden" name="action" value="add_logbook">
                                                                         <input type="hidden" name="logbook_type_id" value="<?php echo (int)($logbookType['id'] ?? 0); ?>">
                                                                         <input type="hidden" name="horse_id" value="<?php echo (int)$h['id']; ?>">
-                                                                        <button type="submit" class="btn btn-sm btn-outline-success btn-logbook-action" <?php echo $horseLogbookActionEnabled ? '' : 'disabled'; ?> title="<?php echo $horseLogbookActionLabel === 'Buy Logbook' ? 'New Logbook registration' : h($horseLogbookActionLabel); ?>"><?php echo h($horseLogbookActionLabel); ?></button>
+                                                                        <button type="submit" class="btn btn-sm btn-outline-success btn-logbook-action" <?php echo $horseLogbookActionEnabled ? '' : 'disabled'; ?> title="<?php echo h($logbookStatus['action_title']); ?>"><?php echo h($horseLogbookActionLabel); ?></button>
                                                                     </form>
                                                                 <?php endif; ?>
                                                                 <form method="post" class="d-inline">
@@ -1871,7 +1867,7 @@ $accountIntroAutoOpen = false;
                                                         </td>
                                                     </tr>
                                                     <tr class="d-md-none">
-                                                        <td colspan="8" class="horse-mobile-actions-cell">
+                                                        <td colspan="7" class="horse-mobile-actions-cell">
                                                             <div class="horse-mobile-actions">
                                                                 <?php if (!empty($h['is_linked'])): ?>
                                                                     <form method="post">
@@ -1887,7 +1883,7 @@ $accountIntroAutoOpen = false;
                                                                             <input type="hidden" name="action" value="add_logbook">
                                                                             <input type="hidden" name="logbook_type_id" value="<?php echo (int)($logbookType['id'] ?? 0); ?>">
                                                                             <input type="hidden" name="horse_id" value="<?php echo (int)$h['id']; ?>">
-                                                                            <button type="submit" class="btn btn-sm btn-outline-success btn-logbook-action" <?php echo $horseLogbookActionEnabled ? '' : 'disabled'; ?> title="<?php echo $horseLogbookActionLabel === 'Buy Logbook' ? 'New Logbook registration' : h($horseLogbookActionLabel); ?>"><?php echo h($horseLogbookActionLabel); ?></button>
+                                                                            <button type="submit" class="btn btn-sm btn-outline-success btn-logbook-action" <?php echo $horseLogbookActionEnabled ? '' : 'disabled'; ?> title="<?php echo h($logbookStatus['action_title']); ?>"><?php echo h($horseLogbookActionLabel); ?></button>
                                                                         </form>
                                                                     <?php endif; ?>
                                                                     <form method="post">
@@ -1912,12 +1908,11 @@ $accountIntroAutoOpen = false;
                                                 <thead class="table-light">
                                                     <tr>
                                                         <th>Name</th>
-                                                        <th>Year</th>
-                                                        <th class="horse-breed-column">Breed</th>
-                                                        <th class="horse-colour-column">Colour</th>
-                                                        <th>Qualification</th>
-                                                        <th class="horse-sex-column">Sex</th>
+                                                    <th>Logbook#</th>
                                                         <th>Logbook</th>
+                                                        <th>Birth Year</th>
+                                                        <th class="horse-breed-column">Breed</th>
+                                                        <th>Qualification</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
@@ -1925,12 +1920,11 @@ $accountIntroAutoOpen = false;
                                                         <?php $archivedLogbookStatus = horse_logbook_renewal_state($horseLogbooksByHorse[(int)$h['id']] ?? [], $siteSettings); ?>
                                                         <tr class="text-muted">
                                                             <td><?php echo h($h['name'] ?? ''); ?></td>
+                                                            <td class="small"><?php echo h($h['logbook_number'] ?? '—'); ?></td>
                                                             <td class="small"><?php echo h($h['year_of_birth'] ?? '—'); ?></td>
                                                             <td class="small horse-breed-column"><?php echo h($h['breed'] ?? '—'); ?></td>
-                                                            <td class="small horse-colour-column"><?php echo h($h['colour'] ?? '—'); ?></td>
                                                             <td class="small"><?php echo h($horseQualificationLookup[(int)($h['qualification_id'] ?? 0)] ?? '—'); ?></td>
-                                                            <td class="small horse-sex-column"><?php echo h($h['sex'] ?? '—'); ?></td>
-                                                            <td class="small"><span class="<?php echo h($archivedLogbookStatus['class']); ?> d-inline-flex align-items-center" title="<?php echo h($archivedLogbookStatus['title']); ?>"><i class="<?php echo h($archivedLogbookStatus['icon']); ?>" aria-hidden="true"></i><span class="visually-hidden"><?php echo h($archivedLogbookStatus['label']); ?></span></span></td>
+                                                            <td class="small"><span class="<?php echo h($archivedLogbookStatus['class']); ?> d-inline-flex align-items-center" title="<?php echo h($archivedLogbookStatus['title']); ?>"><i class="<?php echo h($archivedLogbookStatus['icon']); ?>" aria-hidden="true"></i><span class="small ms-1"><?php echo h($archivedLogbookStatus['label']); ?></span></span></td>
                                                         </tr>
                                                     <?php endforeach; ?>
                                                 </tbody>
