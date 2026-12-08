@@ -20,11 +20,11 @@ $users=$pdo->query('SELECT * FROM users WHERE id IN ('.implode(',',$preview['pla
 $pdo->beginTransaction();launchCleanupApply($pdo,$preview);
 cleanupCheck($pdo->query('SELECT * FROM users ORDER BY id')->fetchAll(PDO::FETCH_ASSOC)===$users,'Retained accounts changed');
 cleanupCheck($pdo->query("SELECT * FROM site_settings WHERE setting_key<>'next_member_number' ORDER BY setting_key")->fetchAll(PDO::FETCH_ASSOC)===$settings,'Other settings changed');
-cleanupCheck((int)$pdo->query("SELECT setting_value FROM site_settings WHERE setting_key='next_member_number'")->fetchColumn()===2001,'Counter wrong');
+cleanupCheck((int)$pdo->query("SELECT setting_value FROM site_settings WHERE setting_key='next_member_number'")->fetchColumn()===1001,'Counter wrong');
 cleanupCheck((int)$pdo->query('SELECT COUNT(*) FROM people WHERE member_number IS NOT NULL')->fetchColumn()===0,'Member numbers remain');
 cleanupCheck($pdo->query('SELECT phone FROM people WHERE id=1999001')->fetchColumn()==='0123456789','Organiser phone changed');
 foreach($preview['plan']['delete'] as $t=>$where)cleanupCheck((int)$pdo->query('SELECT COUNT(*) FROM '.launchCleanupQuote($t).' WHERE '.$where)->fetchColumn()===0,'Operational rows remain: '.$t);
 $second=launchCleanupPreview($pdo);launchCleanupApply($pdo,$second);$pdo->rollBack();cleanupCheck(launchCleanupPreview($pdo)===$preview,'Rollback failed');
 $pdo->beginTransaction();$pdo->exec('UPDATE people SET phone=\'changed\' WHERE id=1999001');$rejected=false;try{launchCleanupApply($pdo,$preview);}catch(RuntimeException $e){$rejected=true;}$pdo->rollBack();cleanupCheck($rejected,'Stale preview accepted');
 $pdo->exec('CREATE TEMPORARY TABLE cleanup_unknown_reference (horse_id INT)');$pdo->exec('INSERT INTO cleanup_unknown_reference VALUES(1999001)');$rejected=false;try{launchCleanupPlan($pdo);}catch(RuntimeException $e){$rejected=true;}cleanupCheck($rejected,'Unknown preserved horse reference accepted');
-echo "Launch cleanup: scoped deletion, retained protected/organiser identities, contact details, unchanged content/settings, 2001 counter, repeat run, rollback, stale preview and unknown-reference refusal passed.\n";
+echo "Launch cleanup: scoped deletion, retained protected/organiser identities, contact details, unchanged content/settings, 1001 counter, repeat run, rollback, stale preview and unknown-reference refusal passed.\n";

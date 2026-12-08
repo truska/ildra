@@ -1,13 +1,104 @@
-# Live setup checklist — recent onboarding and membership changes
+# Go-live to-do and setup checklist
 
-Prepared 20 November 2026. This is a preparation checklist, not confirmation of
-live state: live has not been inspected or changed. Follow [DEPLOYMENT.md](DEPLOYMENT.md)
-for the full deployment baseline. Scope: the recent onboarding, preferences,
-membership display and related event/image/admin work.
+First prepared 20 November 2026; updated 7 December 2026. This is the saved,
+working launch checklist. Unchecked items are outstanding or require destination
+verification; they are not confirmation of work already performed. Updating this
+list does not run imports, remove data, enable live payments or approve deployment.
+Follow [DEPLOYMENT.md](DEPLOYMENT.md) for the full deployment baseline.
+
+## Final staging data cleanup and imports
 
 Use [GO_LIVE_RUNBOOK.md](GO_LIVE_RUNBOOK.md) for the agreed CLI clear-out and
 manual inspection gates. The 8 December development clear-out and users/People
 import are complete; imported-data inspection is pending. Staging is unchanged.
+
+- [ ] **Clear all old staging financial transactions.** Back up the destination
+  database, private configuration and files; review the exact cleanup preview
+  before executing it. Establish a clean baseline with **zero rows in
+  `finance_transactions`**, no old staging bookings/booking items or Payment
+  Requests, and no residual test credits/debits/balances, redemptions or pending
+  basket/payment records that could recreate old transactions. Verify counts and
+  balances afterwards and retain the backup and cleanup result.
+- [ ] Agree the cleanup's retention scope for logins, People, Horses, real
+  membership/logbook entitlements, sharing, calendar and content. The existing
+  [pre-launch Test Data Reset](PRELAUNCH_TESTING_RESET.md) is **broader than a
+  financial-only cleanup**: it can remove Horses, memberships, shares and other
+  records and reset membership numbering. Do not treat it as a ledger-only
+  delete. Perform any approved broad reset **before final People/Horse imports**;
+  if those records must remain, prepare an appropriately scoped cleanup instead.
+- [ ] Pause purchasing and relevant workers/senders for the cleanup window.
+  Reconcile, expire or wait out existing Stripe test sessions so delayed returns
+  or webhooks cannot recreate test receipts. Pausing purchasing alone does not
+  cancel hosted Stripe sessions. This cleanup does not delete/refund Stripe-side
+  records or authorise processing any real payment.
+- [ ] **Import People.** Obtain the final approved source, confirm mappings,
+  duplicate handling, user/Person ownership and membership identifiers, then
+  preview and approve the destination import. Use
+  `scripts/import_user_people.php` and the agreed account-migration workflow;
+  retain import counts, warnings and reconciliation results. See
+  [SOURCE_DATA.md](SOURCE_DATA.md) and
+  [ONBOARDING_LIVE_ROLLOUT.md](ONBOARDING_LIVE_ROLLOUT.md).
+- [ ] **Import Horses.** Obtain the final approved source, confirm name/ID,
+  ownership/email matching, duplicates and required logbook/qualification data,
+  then preview and approve `scripts/import_horses.php` on the destination.
+  Reconcile imported Horses against their intended People/accounts. Do not
+  assume the horse importer supplies every historical/logbook field.
+- [ ] Confirm the final imported People/Horses and relationships are retained,
+  then permanently retire the pre-launch reset using its private disable marker
+  and config removal. Verify the Tech card is absent and reset requests return
+  404 **before any real memberships or payments**. Do not reset/replace this
+  database once genuine transactions begin. The zero-transaction check above is
+  the cleanup baseline, before any separately approved genuine opening-balance
+  allocation or live receipts.
+
+## Stripe readiness and domain cutover — findings from 7 December 2026
+
+- [ ] **Fix normal basket payment fulfilment before opening live payments.**
+  The inspected development `stripe_misc_webhook.php` only completes
+  miscellaneous Payment Requests. Normal basket bookings still depend on the
+  customer returning to `checkout_complete.php` with their pending checkout in
+  the PHP session. Add durable, idempotent webhook completion for basket orders;
+  verify a paid order is recorded once even if the browser closes, the session
+  is lost, or webhook and browser return arrive together. Make/test/commit the
+  reusable fix on development, then deploy the approved source to staging.
+- [ ] Agree whether to enable live payments at `ildra.witecanvas.com` a day or so
+  before the final-domain launch. If chosen, that installation/database becomes
+  the production transaction store immediately and must carry through cutover.
+  Development remains in Stripe test mode. This item records the proposed
+  sequence; it does not enable live mode.
+- [ ] Set the matching live publishable key, live secret key and live webhook
+  signing secret in destination private configuration. Reconcile outstanding
+  test checkouts before changing modes; test-mode objects/sessions do not become
+  live objects by changing keys. Check Stripe account activation and currency.
+- [ ] Register and verify a publicly accessible live-mode endpoint for
+  `checkout.session.completed` **snapshot** events. At present the handler
+  accepts one `webhook_secret`; separately registering both domain URLs produces
+  two different secrets, so both cannot simply share the current single-secret
+  configuration. Either explicitly implement/test dual-endpoint support, or use
+  one live endpoint and update that endpoint's URL at cutover.
+- [ ] For the one-endpoint route: initially use
+  `https://ildra.witecanvas.com/stripe_misc_webhook.php`; at DNS/TLS cutover update
+  the same endpoint to
+  `https://enduranceridingireland.com/stripe_misc_webhook.php`, retaining its
+  signing secret unless deliberately rotated. Verify signature handling,
+  successful deliveries, retries and duplicate protection. Webhooks must respond
+  directly: Stripe treats redirect responses as failures. See
+  [Stripe webhooks](https://docs.stripe.com/webhooks) and the existing
+  [deployment webhook notes](DEPLOYMENT.md#stripe-webhook-addresses-for-development-staging-and-live).
+- [ ] Keep the staging hostname available for browser returns from Stripe
+  sessions created there until they have settled/expired. Return URLs are fixed
+  when sessions are created, and the current basket flow also depends on that
+  hostname's PHP session. Check both domain certificates/routing and preserve
+  transaction records through cutover.
+- [ ] **Decide the live payout/collection process.** The inspected admin Stripe
+  Fulfilment Collect functions are test-mode only; live API keys do not enable
+  them. Agree whether Stripe Dashboard/automatic payouts are used for launch or
+  separately implement and approve live application collection support. Verify
+  the chosen process before relying on it operationally.
+- [ ] Verify end-to-end recording, entitlements, receipts and reconciliation
+  through the approved payment acceptance procedure, including a customer who
+  does not return from Checkout. Confirm live webhook deliveries succeed; an
+  unsigned request receiving Invalid signature only demonstrates reachability.
 
 ## Before deployment
 

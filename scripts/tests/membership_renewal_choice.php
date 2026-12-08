@@ -37,4 +37,12 @@ choiceCheck(membership_renewal_type(['membership_type_id'=>1],[array_replace($ty
 $isPrevious=false;$purchaseYear=(int)date('Y')-1;$purchase=['membership_type_id'=>null];$hasRenewed=false;$memberId=17;$basePath='';$siteSettings=[];$renewalMembershipTypes=[];
 eval($fragment);choiceCheck(!$renewDisabled && $renewUrl==='/memberships?member_id=17','No categories should open availability page');
 $isPrevious=true;$hasRenewed=true;eval($fragment);choiceCheck($renewDisabled,'Renewed history incorrectly enabled');
+foreach ([['2026-10-31',2026],['2026-11-01',2027],['2026-12-08',2027],['2027-10-31',2027],['2027-11-01',2028]] as [$date,$year]) {
+    $state=membership_renewal_state($year,['membership_next_year_from'=>'11-01'],new DateTimeImmutable($date));
+    choiceCheck($state['label']==='['.$year.']' && !$state['action_enabled'],'Visible validity year or renewal eligibility wrong');
+}
+$accountSource=file_get_contents(dirname(__DIR__,2).'/account.php');
+foreach(['membershipState','archivedMembershipState'] as $variable) {
+    choiceCheck(str_contains($accountSource,'class="small ms-1"><?php echo h($'.$variable."['label']);"),'Membership year is hidden in Account table');
+}
 echo "Membership renewal choice: $checks missing/existing/deleted-category and future-year cases, actual Account link rendering, draft/admin-only exclusion and renewed-history protection passed.\n";

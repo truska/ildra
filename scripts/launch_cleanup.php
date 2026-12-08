@@ -62,7 +62,7 @@ function launchCleanupPlan(PDO $pdo): array
     }
     $retained=$pdo->query('SELECT id,first_name,last_name,is_protected FROM users WHERE id IN ('.$list.') ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
     foreach($retained as &$r)$r['reasons']=array_values(array_unique($reasons[(int)$r['id']]??[]));unset($r);
-    return ['delete'=>$delete,'keep_users'=>$ids,'keep_people'=>$people,'retained_users'=>$retained,'next_member_number'=>2001];
+    return ['delete'=>$delete,'keep_users'=>$ids,'keep_people'=>$people,'retained_users'=>$retained,'next_member_number'=>1001];
 }
 function launchCleanupHashes(PDO $pdo,array $tables): array
 {
@@ -84,7 +84,7 @@ function launchCleanupApply(PDO $pdo,array $preview): void
     foreach($plan['delete'] as $t=>$where)$pdo->exec('DELETE FROM '.launchCleanupQuote($t).' WHERE '.$where);
     // Membership numbers are entitlements, even on retained operator/organiser People.
     $pdo->exec('UPDATE people SET member_number=NULL, updated_at=updated_at WHERE member_number IS NOT NULL');
-    $pdo->exec("INSERT INTO site_settings (setting_key,setting_value,updated_at) VALUES ('next_member_number','2001',NOW()) ON DUPLICATE KEY UPDATE setting_value='2001',updated_at=NOW()");
+    $pdo->exec("INSERT INTO site_settings (setting_key,setting_value,updated_at) VALUES ('next_member_number','1001',NOW()) ON DUPLICATE KEY UPDATE setting_value='1001',updated_at=NOW()");
     foreach($plan['delete'] as $t=>$where)if((int)$pdo->query('SELECT COUNT(*) FROM '.launchCleanupQuote($t).' WHERE '.$where)->fetchColumn())throw new RuntimeException('Rows remain: '.$t);
     $preserve=array_diff(launchCleanupTables($pdo),array_keys($plan['delete']),['site_settings']);
     foreach(launchCleanupHashes($pdo,$preserve) as $t=>$hash)if($hash!==$preview['hashes'][$t])throw new RuntimeException('Preserved table changed: '.$t);
@@ -96,7 +96,7 @@ function launchCleanupMain(): void
     $alerts=[];$pdo=createPdo(require dirname(__DIR__).'/config.php',$alerts);if(!$pdo)throw new RuntimeException('Database unavailable');
     $root=realpath(dirname(__DIR__));$db=(string)$pdo->query('SELECT DATABASE()')->fetchColumn();
     $preview=launchCleanupPreview($pdo);$sha=hash('sha256',json_encode([$root,$db,$preview],JSON_THROW_ON_ERROR));
-    echo json_encode(['root'=>$root,'database'=>$db,'retained_users'=>$preview['plan']['retained_users'],'retained_people'=>$preview['plan']['keep_people'],'delete_counts'=>$preview['counts'],'next_member_number'=>2001,'preview_sha'=>$sha],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n";
+    echo json_encode(['root'=>$root,'database'=>$db,'retained_users'=>$preview['plan']['retained_users'],'retained_people'=>$preview['plan']['keep_people'],'delete_counts'=>$preview['counts'],'next_member_number'=>1001,'preview_sha'=>$sha],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n";
     if(!isset($options['apply']))return;
     if(($options['expect-root']??'')!==$root||($options['expect-db']??'')!==$db||($options['preview-sha']??'')!==$sha||!isset($options['quiet-confirmed'])||($options['confirm']??'')!=='CLEAR PRELAUNCH DATA')throw new RuntimeException('Apply requires matching root/database/preview SHA, --quiet-confirmed and --confirm="CLEAR PRELAUNCH DATA"');
     if((int)$pdo->query("SELECT GET_LOCK('ildra-import-reset',0)")->fetchColumn()!==1)throw new RuntimeException('Another import/reset is running');

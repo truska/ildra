@@ -3166,7 +3166,7 @@ function membership_renewal_state(int $latestYear, array $settings = [], ?DateTi
     return [
         'class'=>$valid ? 'text-success' : 'text-warning',
         'icon'=>$valid ? 'fa-solid fa-circle-check' : 'fa-solid fa-triangle-exclamation',
-        'label'=>$valid ? 'Valid' : 'Renewal due',
+        'label'=>$valid ? '[' . $latestYear . ']' : 'Renewal due',
         'title'=>$valid ? 'Membership valid for ' . $latestYear : 'Membership renewal is due for ' . $requiredYear,
         'action_label'=>$valid ? 'Current Member' : 'Renew',
         'action_enabled'=>!$valid,
@@ -5061,7 +5061,7 @@ function horse_logbook_renewal_state(array $logbooks, array $settings = [], ?Dat
         if ($year === $requiredYear && in_array($status, ['active', 'pending'], true)) $hasCurrent = true;
         if ($year > $requiredYear && ($futureYear === 0 || $year < $futureYear)) $futureYear = $year;
     }
-    if ($hasCurrent) return ['class'=>'text-success','icon'=>'fa-solid fa-circle-check','label'=>'Valid ' . $requiredYear,'title'=>'Logbook valid for ' . $requiredYear,'action_label'=>'Current Logbook','action_enabled'=>false,'action_title'=>'Already valid for ' . $requiredYear . '.'];
+    if ($hasCurrent) return ['class'=>'text-success','icon'=>'fa-solid fa-circle-check','label'=>'[' . $requiredYear . ']','title'=>'Logbook valid for ' . $requiredYear,'action_label'=>'Current Logbook','action_enabled'=>false,'action_title'=>'Already valid for ' . $requiredYear . '.'];
     if ($futureYear > 0) return ['class'=>'text-warning','icon'=>'fa-solid fa-clock','label'=>$futureYear . ' renewal purchased','title'=>'A future logbook has been purchased, but a ' . $requiredYear . ' logbook is still required.','action_label'=>$actionLabel,'action_enabled'=>true,'action_title'=>'Buy the ' . $requiredYear . ' logbook.'];
     if ($logbooks) return ['class'=>'text-warning','icon'=>'fa-solid fa-triangle-exclamation','label'=>'Renewal due','title'=>'Logbook renewal is due for ' . $requiredYear,'action_label'=>$actionLabel,'action_enabled'=>true,'action_title'=>'Renew logbook for ' . $requiredYear];
     return ['class'=>'text-danger','icon'=>'fa-solid fa-circle-xmark','label'=>'No logbook','title'=>'No logbook has been purchased for ' . $requiredYear . '.','action_label'=>$actionLabel,'action_enabled'=>true,'action_title'=>'Buy the ' . $requiredYear . ' logbook.'];

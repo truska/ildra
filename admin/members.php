@@ -4,6 +4,9 @@ declare(strict_types=1);
 require __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/table_sort.php';
 
+$requestedMembershipTab = (string)($_POST['tab'] ?? $_GET['tab'] ?? '');
+if ($requestedMembershipTab !== 'expired' && !preg_match('/^20[0-9]{2}$/D', $requestedMembershipTab)) $requestedMembershipTab = '';
+
 $canEditMemberships = in_array(strtolower((string)($currentUser['role'] ?? '')), ['developer', 'superadmin', 'admin'], true);
 if (empty($_SESSION['membership_purchase_csrf'])) $_SESSION['membership_purchase_csrf'] = bin2hex(random_bytes(24));
 $membershipPurchaseCsrf = (string)$_SESSION['membership_purchase_csrf'];
@@ -25,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
             $update = $pdo->prepare('UPDATE membership_purchases SET membership_type_id=:type_id,membership_year=:year,amount=:amount,status=:status,allows_ride_entries_snapshot=:ride,allows_competitive_rides_snapshot=:competitive,has_voting_rights_snapshot=:voting,updated_at=NOW() WHERE id=:id LIMIT 1');
             $update->execute([':type_id'=>$typeId, ':year'=>$year, ':amount'=>number_format((float)$amount, 2, '.', ''), ':status'=>$status, ':ride'=>!empty($type['allows_ride_entries'])?1:0, ':competitive'=>!empty($type['allows_competitive_rides'])?1:0, ':voting'=>!empty($type['has_voting_rights'])?1:0, ':id'=>$purchaseId]);
             $_SESSION['flash_success'] = 'Membership updated.';
-            header('Location: members.php'); exit;
+            header('Location: members.php' . ($requestedMembershipTab !== '' ? '?tab=' . rawurlencode($requestedMembershipTab) : '')); exit;
         }
     }
 }
@@ -35,6 +38,25 @@ $membershipTypes = fetchMembershipTypes($pdo, false);
 $editingMembership = null;
 $editId = (int)($_GET['edit'] ?? 0);
 foreach ($memberships as $membership) if ((int)($membership['id'] ?? 0) === $editId) { $editingMembership = $membership; break; }
+// Status is calculated by fetchMemberships using the shared annual expiry rule.
+$membershipYearGroups = [];
+$expiredMemberships = [];
+foreach ($memberships as $membership) {
+    if (($membership['status'] ?? '') === 'expired') {
+        $expiredMemberships[] = $membership;
+    } else {
+        $year = (int)($membership['membership_year'] ?? 0);
+        if ($year > 0) $membershipYearGroups[$year][] = $membership;
+    }
+}
+krsort($membershipYearGroups, SORT_NUMERIC);
+$membershipTabs = [];
+foreach ($membershipYearGroups as $year => $rows) $membershipTabs[(string)$year] = ['label'=>(string)$year, 'count'=>count($rows)];
+$membershipTabs['expired'] = ['label'=>'Expired', 'count'=>count($expiredMemberships)];
+$activeMembershipTab = array_key_exists($requestedMembershipTab, $membershipTabs) ? $requestedMembershipTab : (string)array_key_first($membershipTabs);
+$_GET['tab'] = $activeMembershipTab;
+$membershipTabUrl = 'members.php?tab=' . rawurlencode($activeMembershipTab);
+$memberships = $activeMembershipTab === 'expired' ? $expiredMemberships : $membershipYearGroups[(int)$activeMembershipTab];
 $filterForm = 'members-filter-form';
 
 $typeOptions = [];
@@ -81,7 +103,7 @@ if (!empty($_GET['print'])) {
     $printRows = array_values($latest);
     // Keep the selected sort order after choosing the most recent matching purchase.
     $printRows = admin_table_prepare($printRows, $tableColumns, 'status', 'asc', false)['rows'];
-    $criteria = [];
+    $criteria = ['View: ' . $membershipTabs[$activeMembershipTab]['label']];
     foreach ($printTable['filters'] as $key=>$value) {
         if ($value !== '') $criteria[] = $tableColumns[$key]['label'] . ': ' . ($tableColumns[$key]['options'][$value] ?? $value);
     }
@@ -105,10 +127,17 @@ $memberships = $table['rows'];
 admin_layout_start('Members', 'members');
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <div><div class="small text-muted">Memberships</div><h5 class="mb-0">Members (active &amp; expired)</h5></div>
+    <div><div class="small text-muted">Memberships</div><h5 class="mb-0">Members</h5></div>
     <button type="submit" class="btn btn-outline-success has-icon" form="<?php echo h($filterForm); ?>" name="print" value="1" formtarget="_blank"><i class="fa-solid fa-print btn-icon" aria-hidden="true"></i><span class="btn-label">Print</span></button>
 </div>
-<form method="get" id="<?php echo h($filterForm); ?>"><input type="hidden" name="sort" value="<?php echo h($table['sort_key']); ?>"><input type="hidden" name="dir" value="<?php echo h($table['sort_dir']); ?>"></form>
+<nav class="mb-3" aria-label="Membership years" data-table-navigation>
+    <ul class="nav nav-tabs">
+        <?php foreach ($membershipTabs as $tab => $tabInfo): ?>
+            <li class="nav-item"><a class="nav-link<?php echo (string)$tab === $activeMembershipTab ? ' active' : ''; ?>" href="members.php?tab=<?php echo h((string)$tab); ?>"<?php if ((string)$tab === $activeMembershipTab): ?> aria-current="page"<?php endif; ?>><?php echo h($tabInfo['label']); ?> <span class="badge text-bg-secondary ms-1"><?php echo $tabInfo['count']; ?></span></a></li>
+        <?php endforeach; ?>
+    </ul>
+</nav>
+<form method="get" id="<?php echo h($filterForm); ?>"><input type="hidden" name="tab" value="<?php echo h($activeMembershipTab); ?>"><input type="hidden" name="sort" value="<?php echo h($table['sort_key']); ?>"><input type="hidden" name="dir" value="<?php echo h($table['sort_dir']); ?>"></form>
 <section class="card-soft p-3">
     <?php echo admin_table_record_count($table, 'membership', 'memberships'); ?>
     <div class="table-responsive">
@@ -133,17 +162,17 @@ admin_layout_start('Members', 'members');
                         <td><?php echo !empty($membership['has_voting_rights']) ? 'Yes' : 'No'; ?></td>
                         <td class="text-muted text-nowrap"><?php echo h(admin_display_date($membership['purchased_at'] ?? null, '')); ?></td>
                         <td class="fw-semibold text-nowrap">£<?php echo h(number_format((float)($membership['amount'] ?? 0), 2)); ?></td>
-                        <td class="text-end"><?php if ($canEditMemberships): ?><a class="btn btn-sm btn-outline-secondary" href="members.php?edit=<?php echo (int)$membership['id']; ?>">Edit</a><?php endif; ?></td>
+                        <td class="text-end"><?php if ($canEditMemberships): ?><a class="btn btn-sm btn-outline-secondary" href="<?php echo h($membershipTabUrl); ?>&amp;edit=<?php echo (int)$membership['id']; ?>">Edit</a><?php endif; ?></td>
                     </tr>
                 <?php endforeach; ?>
                 <?php if (!$memberships): ?><tr><td colspan="10" class="text-muted">No memberships match these filters.</td></tr><?php endif; ?>
             </tbody>
         </table>
     </div>
-    <div class="d-flex justify-content-end mt-2"><a class="btn btn-sm btn-outline-secondary" href="members.php">Clear Filters</a></div>
+    <div class="d-flex justify-content-end mt-2"><a class="btn btn-sm btn-outline-secondary" href="<?php echo h($membershipTabUrl); ?>">Clear Filters</a></div>
     <?php echo admin_table_pagination($table); ?>
 </section>
 <?php if ($editingMembership && $canEditMemberships): ?>
-<div class="modal fade" id="editMembershipModal" tabindex="-1" aria-labelledby="editMembershipModalTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content"><div class="modal-header"><div><div class="small text-muted">Membership purchase</div><h5 class="modal-title" id="editMembershipModalTitle">Edit <?php echo h((string)($editingMembership['member_name'] ?? 'member')); ?></h5></div><a class="btn-close" href="members.php" aria-label="Close"></a></div><form method="post"><div class="modal-body"><input type="hidden" name="action" value="save_membership_purchase"><input type="hidden" name="csrf" value="<?php echo h($membershipPurchaseCsrf); ?>"><input type="hidden" name="purchase_id" value="<?php echo (int)$editingMembership['id']; ?>"><div class="row g-3"><div class="col-md-5"><label class="form-label">Membership type</label><select class="form-select" name="membership_type_id"><?php foreach ($membershipTypes as $type): ?><option value="<?php echo (int)$type['id']; ?>" <?php echo (int)$editingMembership['membership_type_id'] === (int)$type['id'] ? 'selected' : ''; ?>><?php echo h((string)$type['name']); ?></option><?php endforeach; ?></select></div><div class="col-md-2"><label class="form-label">Year</label><input class="form-control" type="number" name="membership_year" min="2000" max="2100" value="<?php echo (int)$editingMembership['membership_year']; ?>"></div><div class="col-md-2"><label class="form-label">Amount</label><input class="form-control" type="number" name="amount" min="0" step="0.01" value="<?php echo h(number_format((float)$editingMembership['amount'], 2, '.', '')); ?>"></div><div class="col-md-3"><label class="form-label">Status</label><select class="form-select" name="status"><?php foreach (['active'=>'Active','pending'=>'Pending','expired'=>'Expired'] as $value=>$label): ?><option value="<?php echo $value; ?>" <?php echo ($editingMembership['status'] ?? '') === $value ? 'selected' : ''; ?>><?php echo $label; ?></option><?php endforeach; ?></select></div></div><div class="form-text mt-3">Changing the membership type refreshes the stored ride, competitive-ride, and voting benefits for this purchase.</div></div><div class="modal-footer"><a class="btn btn-outline-secondary" href="members.php">Cancel</a><button class="btn btn-success">Save Membership</button></div></form></div></div></div><script>document.addEventListener('DOMContentLoaded',function(){const modal=document.getElementById('editMembershipModal');if(modal&&window.bootstrap){new bootstrap.Modal(modal).show();modal.addEventListener('hidden.bs.modal',function(){window.location.href='members.php';});}});</script>
+<div class="modal fade" id="editMembershipModal" tabindex="-1" aria-labelledby="editMembershipModalTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content"><div class="modal-header"><div><div class="small text-muted">Membership purchase</div><h5 class="modal-title" id="editMembershipModalTitle">Edit <?php echo h((string)($editingMembership['member_name'] ?? 'member')); ?></h5></div><a class="btn-close" href="<?php echo h($membershipTabUrl); ?>" aria-label="Close"></a></div><form method="post"><div class="modal-body"><input type="hidden" name="action" value="save_membership_purchase"><input type="hidden" name="tab" value="<?php echo h($activeMembershipTab); ?>"><input type="hidden" name="csrf" value="<?php echo h($membershipPurchaseCsrf); ?>"><input type="hidden" name="purchase_id" value="<?php echo (int)$editingMembership['id']; ?>"><div class="row g-3"><div class="col-md-5"><label class="form-label">Membership type</label><select class="form-select" name="membership_type_id"><?php foreach ($membershipTypes as $type): ?><option value="<?php echo (int)$type['id']; ?>" <?php echo (int)$editingMembership['membership_type_id'] === (int)$type['id'] ? 'selected' : ''; ?>><?php echo h((string)$type['name']); ?></option><?php endforeach; ?></select></div><div class="col-md-2"><label class="form-label">Year</label><input class="form-control" type="number" name="membership_year" min="2000" max="2100" value="<?php echo (int)$editingMembership['membership_year']; ?>"></div><div class="col-md-2"><label class="form-label">Amount</label><input class="form-control" type="number" name="amount" min="0" step="0.01" value="<?php echo h(number_format((float)$editingMembership['amount'], 2, '.', '')); ?>"></div><div class="col-md-3"><label class="form-label">Status</label><select class="form-select" name="status"><?php foreach (['active'=>'Active','pending'=>'Pending','expired'=>'Expired'] as $value=>$label): ?><option value="<?php echo $value; ?>" <?php echo ($editingMembership['status'] ?? '') === $value ? 'selected' : ''; ?>><?php echo $label; ?></option><?php endforeach; ?></select></div></div><div class="form-text mt-3">Changing the membership type refreshes the stored ride, competitive-ride, and voting benefits for this purchase.</div></div><div class="modal-footer"><a class="btn btn-outline-secondary" href="<?php echo h($membershipTabUrl); ?>">Cancel</a><button class="btn btn-success">Save Membership</button></div></form></div></div></div><script>document.addEventListener('DOMContentLoaded',function(){const modal=document.getElementById('editMembershipModal');if(modal&&window.bootstrap){new bootstrap.Modal(modal).show();modal.addEventListener('hidden.bs.modal',function(){window.location.href=<?php echo json_encode($membershipTabUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;});}});</script>
 <?php endif; ?>
 <?php admin_layout_end(); ?>

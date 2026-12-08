@@ -5,7 +5,7 @@ require dirname(__DIR__).'/import_horses.php';
 function horseCheck(bool $ok,string $why):void{if(!$ok)throw new RuntimeException($why);}
 function horseReject(callable $operation,string $why):void{try{$operation();}catch(RuntimeException $e){return;}throw new LogicException($why);}
 $a=[];$pdo=createPdo(require dirname(__DIR__,3).'/private/config.php',$a);if(!$pdo)throw new RuntimeException('Database unavailable.');
-foreach(['users','horses'] as $table){
+foreach(['users','horses','horse_logbook_purchases'] as $table){
     $pdo->exec("CREATE TEMPORARY TABLE horse_fixture_seed LIKE `$table`");$pdo->exec("CREATE TEMPORARY TABLE `$table` LIKE horse_fixture_seed");$pdo->exec('DROP TEMPORARY TABLE horse_fixture_seed');
     horseCheck(str_contains($pdo->query("SHOW CREATE TABLE `$table`")->fetch(PDO::FETCH_NUM)[1],'CREATE TEMPORARY TABLE'),'Unshadowed import table');
 }
@@ -39,5 +39,27 @@ try{
     file_put_contents($path,"Horse name,Email address\nSame,fixture@example.invalid\n same ,OTHER@example.invalid\n");horseReject(fn()=>readHorseCsv($path),'Repeated name across accounts accepted');
     file_put_contents($path,"Horse name,Email address\nHorse,invalid\n");horseReject(fn()=>readHorseCsv($path),'Invalid email accepted');
     file_put_contents($path,"Horse name,Email address\n\"Horse, Comma\",fixture@example.invalid\n");horseCheck(readHorseCsv($path)['rows'][0]['name']==='Horse, Comma','Quoted CSV name failed');
-    echo "PASS: private UTF-8/BOM CSV, normalisation, ownership, duplicates/conflicts, atomic rollback, protected user/system horse, private receipt, stable IDs, corrected/archived reruns and missing-map refusal. Temporary tables only; no real horse/user/logbook mutations.\n";
+    $pdo->exec('UPDATE users SET is_archived=0 WHERE id=2');
+    file_put_contents($path,"Horse name,Registrant email,2024,2025,2026\nHistorical Horse,fixture@example.invalid,2024,2025,2026\nNever Registered,fixture@example.invalid,,,\n");
+    $historical=readHorseCsv($path);
+    horseCheck($historical['rows'][0]['logbook_years']===[2024,2025,2026] && $historical['rows'][1]['logbook_years']===[],'Multiple source years lost');
+    $historyPlan=previewHorseCsv($pdo,$historical);$pdo->beginTransaction();
+    $historyRecords=applyHorseCsv($pdo,$historyPlan);
+    horseCheck((int)$pdo->query('SELECT COUNT(*) FROM horse_logbook_purchases')->fetchColumn()===3,'Historical entitlement count wrong');
+    $historyRows=$pdo->query('SELECT * FROM horse_logbook_purchases ORDER BY valid_year')->fetchAll();
+    horseCheck(array_map(static fn($r)=>(int)$r['valid_year'],$historyRows)===[2024,2025,2026],'Historical years wrong');
+    foreach($historyRows as $r)horseCheck((float)$r['amount']===0.0 && $r['purchased_at']===null && (int)$r['logbook_type_id']===0,'Invented history/product/payment');
+    horseCheck((int)$pdo->query('SELECT COUNT(*) FROM horses WHERE logbook_number IS NOT NULL')->fetchColumn()===0,'Number allocated during import');
+    $historyReceipt=['source_sha256'=>$historical['sha256'],'records'=>$historyRecords];
+    $repeat=previewHorseCsv($pdo,$historical,$historyReceipt);applyHorseCsv($pdo,$repeat);
+    horseCheck((int)$pdo->query('SELECT COUNT(*) FROM horse_logbook_purchases')->fetchColumn()===3,'Repeated import duplicated logbooks');
+    require_once dirname(__DIR__,2).'/cms.php';
+    foreach([2024,2025,2026] as $year){$state=horse_logbook_renewal_state([['valid_year'=>$year,'status'=>'active']],['membership_next_year_from'=>'11-01'],new DateTimeImmutable('2026-12-08'));horseCheck($state['action_enabled'] && $state['action_label']==='Renew Logbook','Historical horse not renewable');}
+    horseCheck(horse_logbook_renewal_state([],[],new DateTimeImmutable('2026-12-08'))['action_label']==='Buy Logbook','No history should offer Buy Logbook');
+    $pdo->exec('DELETE FROM horse_logbook_purchases WHERE valid_year=2025');
+    horseReject(fn()=>previewHorseCsv($pdo,$historical,$historyReceipt),'Missing mapped logbook recreated silently');
+    $pdo->rollBack();
+    horseCheck((int)$pdo->query('SELECT COUNT(*) FROM horse_logbook_purchases')->fetchColumn()===0,'Rollback left historical logbooks');
+    file_put_contents($path,"Horse name,Registrant email,2025\nWrong Year,fixture@example.invalid,2026\n");horseReject(fn()=>readHorseCsv($path),'Wrong year marker accepted');
+    echo "PASS: private UTF-8/BOM CSV, normalisation, ownership, duplicates/conflicts, atomic rollback, protected user/system horse, private receipt, stable IDs, corrected/archived reruns and missing-map refusal. Temporary tables only; historical multi-year entitlements, no allocated numbers, correct Renew/Buy states, stable logbook IDs and rollback. No real horse/user/logbook mutations.\n";
 }finally{if(is_file($path))unlink($path);if(is_file($receiptFile))unlink($receiptFile);}

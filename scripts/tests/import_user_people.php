@@ -34,11 +34,22 @@ try {
     $p->beginTransaction();
     $result=applyAccountCsvPlan($p,$plan);
     verifyImport(count($result)===2 && $result[0]['created_membership'] && !$result[1]['created_membership']);
+    foreach($result as $record){
+        foreach(['users'=>'user_id','people'=>'person_id'] as $table=>$key){
+            $flags=$p->query('SELECT general_email_opt_in,ride_notice_opt_in,renewal_reminder_opt_in FROM '.$table.' WHERE id='.(int)$record[$key])->fetch(PDO::FETCH_NUM);
+            verifyImport(array_map('intval',$flags)===[1,1,1]);
+        }
+    }
+    // A repeat must preserve an explicit later opt-out.
+    $p->exec('UPDATE users SET general_email_opt_in=0,ride_notice_opt_in=0,renewal_reminder_opt_in=0 WHERE id='.(int)$result[0]['user_id']);
+    $p->exec('UPDATE people SET general_email_opt_in=0,ride_notice_opt_in=0,renewal_reminder_opt_in=0 WHERE id='.(int)$result[0]['person_id']);
     $membership=$p->query('SELECT * FROM membership_purchases')->fetch();
     verifyImport((int)$membership['membership_type_id']===0 && (int)$membership['membership_year']===2026 && (float)$membership['amount']===0.0 && $membership['purchased_at']===null);
     verifyImport($p->query('SELECT member_number FROM people WHERE id='.(int)$result[0]['person_id'])->fetchColumn()===null);
     $repeat=applyAccountCsvPlan($p,previewAccountCsv($p,$rows));
     verifyImport(!$repeat[0]['created_user'] && !$repeat[0]['created_person'] && !$repeat[0]['created_membership']);
+    verifyImport((int)$p->query('SELECT ride_notice_opt_in FROM users WHERE id='.(int)$result[0]['user_id'])->fetchColumn()===0);
+    verifyImport((int)$p->query('SELECT ride_notice_opt_in FROM people WHERE id='.(int)$result[0]['person_id'])->fetchColumn()===0);
     verifyImport((int)$p->query('SELECT COUNT(*) FROM membership_purchases')->fetchColumn()===1);
     $p->rollBack();
     verifyImport((int)$p->query('SELECT COUNT(*) FROM membership_purchases')->fetchColumn()===0);

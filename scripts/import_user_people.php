@@ -87,11 +87,11 @@ function applyAccountCsvPlan(PDO $pdo, array $plan): array
         foreach ($plan as $p) {
             $r = $p['source']; $uid = (int)($p['user']['id'] ?? 0); $pid = (int)($p['person']['id'] ?? 0);
             if (!$uid) {
-                $s = $pdo->prepare('INSERT INTO users (email,first_name,last_name,password_hash,role_id,general_email_opt_in,ride_notice_opt_in,renewal_reminder_opt_in) VALUES (?,?,?,?,?,0,0,0)');
+                $s = $pdo->prepare('INSERT INTO users (email,first_name,last_name,password_hash,role_id,general_email_opt_in,ride_notice_opt_in,renewal_reminder_opt_in) VALUES (?,?,?,?,?,1,1,1)');
                 $s->execute([$r['email'],$r['first_name'],$r['last_name'],password_hash(bin2hex(random_bytes(48)),PASSWORD_DEFAULT),$role]); $uid = (int)$pdo->lastInsertId();
             }
             if (!$pid) {
-                $s = $pdo->prepare('INSERT INTO people (owner_user_id,email,first_name,last_name,general_email_opt_in,ride_notice_opt_in,renewal_reminder_opt_in) VALUES (?,?,?,?,0,0,0)');
+                $s = $pdo->prepare('INSERT INTO people (owner_user_id,email,first_name,last_name,general_email_opt_in,ride_notice_opt_in,renewal_reminder_opt_in) VALUES (?,?,?,?,1,1,1)');
                 $s->execute([$uid,$r['email'],$r['first_name'],$r['last_name']]); $pid = (int)$pdo->lastInsertId();
             }
             $membershipId = (int)($p['membership']['id'] ?? 0);

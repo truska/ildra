@@ -290,3 +290,52 @@ The authorized full development rehearsal imported 732 users/People and 65
 protected account. No numbers were allocated; next member number remains 2001.
 See GO_LIVE_RUNBOOK.md for exact commands, hashes, backups and the inspection gate.
 No invitations, horse imports, legacy balances or staging operations were run.
+
+## Horse imports with historical logbook years — 8 December 2026
+
+`import_horses.php` now accepts `Registrant email` as an account-email header
+and optional separate year columns (`2024`, `2025`, `2026`, or other 20xx years).
+A populated year cell must contain that same year; blank means no evidence for
+that year. Keep every supplied year for the horse, including multiple years.
+The source still needs one valid email matching exactly one active account;
+multiple emails and missing accounts require review, never guessed ownership.
+
+Historical entitlements have amount zero, unknown purchase date NULL and
+`logbook_type_id=0` (unknown historical product); no payment, booking or permanent
+horse logbook number is allocated. They use the existing annual entitlement
+and renewal logic. With the configured 1 November rollover, 2025/2026 histories
+offer Renew for 2027 in December 2026. No history offers Buy Logbook. Future
+years continue to use the configured rollover. A permanent number is allocated
+only on a successful new purchase/renewal, preserving the number thereafter.
+
+Private receipts map both horse IDs and each imported year’s logbook ID. A rerun
+preserves corrected/archived horses and mapped entitlements. Missing or changed
+mapped history stops for reconciliation instead of silently recreating it.
+Every other table, existing horse and existing entitlement is checked unchanged.
+Regression tests use temporary tables and cover multi-year parsing, entitlement
+rollback, stable reruns, no number allocation and Renew/Buy behaviour.
+
+The supplied `horse-logbooks-full (1).csv` review found 62 horses, 38 markers
+for 2025 and 43 for 2026 (19 horses in both), with no 2024 column. 59 rows have
+unambiguous existing managing accounts. One row has two candidate accounts and
+two rows reference an account absent from the users delivery. The user confirmed 2025/2026 only and authorized skipping the ambiguous-owner
+row and both missing-account rows. An approved 59-row private copy was imported;
+the unchanged original and private exclusions note remain alongside it. See the
+execution record in GO_LIVE_RUNBOOK.md.
+
+## Imported Ride Reminders and Updates defaults — 8 December 2026
+
+At the user's instruction, newly imported users and People now default
+`general_email_opt_in`, `ride_notice_opt_in` and `renewal_reminder_opt_in` to 1,
+matching the combined Ride Reminders and Updates choice. This supersedes the
+original trial's all-off import default. Existing matched accounts/People remain
+unchanged on normal reruns, including any explicit opt-out made after import.
+Temporary-table tests verify both all-on new records and preserved later opt-outs.
+
+The user also explicitly authorized enabling this choice for every record in the
+current full delivery. A one-off transaction enabled all three flags for all
+733 receipt-mapped users and 733 People, including the preserved protected pair.
+Private before-images are saved in
+`../private/import-workspace-backups/ride-updates-on-20261208-144005-2e4657f0c0.json`
+(mode 600). Every other identity field (except normal updated timestamps) and all
+other tables were checked unchanged. No emails, campaigns or invitations ran.

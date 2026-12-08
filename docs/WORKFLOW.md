@@ -1286,7 +1286,7 @@ The purchase endpoint rejects types absent from the current public choices.
 For the approved CSV, 65 `Membership Year=2026` rows represent imported 2026
 entitlements with unknown type and no membership number until actual renewal.
 The importer must not invent categories, payments or allocate numbers; blank
-years confer no membership. First new membership numbering remains 2001.
+years confer no membership. First fresh membership numbering starts at 1001 (final correction by the user on 8 December); existing test allocations are left unchanged.
 The membership-category choice is reusable for future years and is independent
 of the renewal year, which still follows the configured rollover date.
 
@@ -1295,3 +1295,22 @@ Account renewal-link logic for unknown/deleted/existing categories, current and
 previous history, unavailable choices and 2027–2030 rollover renewals. PHP
 syntax and Git whitespace checks pass. No imports, entitlements, numbers,
 payments or emails were created by this change.
+
+## Members by year and separate expiry view — 8 December 2026
+
+Admin `members.php` shows dynamic newest-first year tabs from non-expired
+membership records and a final Expired tab. Tabs have counts before filtering;
+expired rows never appear on year tabs. Pending future-year memberships create
+their own year tab automatically. There are no empty historical year tabs;
+when no non-expired memberships exist, Expired is the available default.
+Expiry follows the existing shared annual membership status rules, independently
+of the rollover date that opens next year's renewals. No stored status changes
+are made by viewing these tabs.
+
+Filters, sorting, pagination, print selection and edit/save/cancel routes preserve
+the active tab; changing tabs starts a fresh view. Print still selects the latest
+matching membership per person within that tab and labels the selected view.
+`php scripts/tests/member_year_tabs.php` renders the controller with isolated
+fixtures for automatic years, expired separation, counts, route preservation,
+unavailable-year fallback and empty state. Syntax/whitespace checks pass.
+No membership or other database records were changed by this display update.

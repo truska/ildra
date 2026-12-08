@@ -15,7 +15,7 @@ foreach (['11-01', '09-15', '12-01'] as $rollover) {
             $label = !$rows ? 'Buy Logbook' : ($hasRequired ? 'Current Logbook' : 'Renew Logbook');
             if ($state['action_label'] !== $label || $state['action_enabled'] !== !$hasRequired) throw new RuntimeException('Wrong renewal action: ' . $date->format('Y-m-d'));
             if ($rows && !$hasRequired && $rows[0]['valid_year'] < $year && $state['label'] !== 'Renewal due') throw new RuntimeException('Missing renewal due status');
-            if ($hasRequired && $state['label'] !== 'Valid ' . $year) throw new RuntimeException('Valid status must show purchased year');
+            if ($hasRequired && $state['label'] !== '[' . $year . ']') throw new RuntimeException('Valid status must show purchased year');
             $checks++;
         }
     }

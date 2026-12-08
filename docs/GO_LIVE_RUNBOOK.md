@@ -61,8 +61,8 @@ Historical audit evidence, historical `_backup_` tables and `x-source-` tables
 remain; these are not active membership, booking or account-balance history.
 Existing coupon definitions remain; review any populated coupon configuration
 and its usage counters separately before launch (development had no coupons).
-No primary keys are reset. The only changed setting is `next_member_number=2001`:
-the next new membership receives 2001. Preserve the horse-number counter to avoid
+No primary keys are reset. The only changed setting is `next_member_number=1001`:
+the next new membership receives 1001. Preserve the horse-number counter to avoid
 reusing permanent logbook numbers. Imported horses receive no number until their
 first successful purchase/renewal.
 
@@ -101,7 +101,7 @@ Refresh the Account and admin pages. Confirm:
   memberships, logbook purchases or operational horse records remain.
 - Only the previewed retained People/accounts and system horse remain.
 - Events, dates, venues, pricing, components, pages, help and settings are intact.
-- Next membership number is 2001. No new membership has been purchased merely
+- Next membership number is 1001. No new membership has been purchased merely
   to test the counter.
 
 Run the preview again: all proposed deletion counts should be zero. Retain the
@@ -131,7 +131,7 @@ receive imported 2026 membership entitlements so Account offers renewal for
 2027 under the configured rollover rule. Blank years (668 rows) create no
 membership entitlement. All imported People keep `member_number=NULL` until
 an actual purchase/renewal; importing historical entitlement must not call the
-normal number-allocating purchase helper. Keep `next_member_number=2001`.
+normal number-allocating purchase helper. Keep `next_member_number=1001`.
 Do not recreate historical payments, financial ledger movements or bookings.
 Membership type is absent from this CSV and must remain unknown: do not assign
 Adult/Child/Supporter or infer a category. The user chooses an available current
@@ -241,3 +241,108 @@ Account renewal logic tests cover absent/retired types and future-year rollover.
 **Current gate: STOP for user inspection of the imported users/People and 2026
 renewal prompts. No horses, opening balances, invitations, payments or staging
 operations were performed as part of this users/People import.**
+
+## Historical horse delivery preparation — 8 December 2026
+
+The horse CLI importer supports separate historical year columns and the
+`Registrant email` header; see IMPORT_WORKSPACE.md. Test cases for 2024/2025/2026
+history, stable horse/logbook receipt mappings, rollback, no allocated numbers
+and December Renew/Buy behaviour pass using temporary tables.
+
+Candidate delivery `../private/source-data/horse-logbooks-full (1).csv` contains
+62 horses and 81 supplied annual entitlements (38 for 2025, 43 for 2026). It has
+no 2024 column. The user initially pasted the unchanged user/People delivery
+path; confirmation of using the horse file with only its supplied years is
+pending. Source row 50 contains two registrant emails; rows 37–38 refer to an
+account missing from the users delivery. Do not guess ownership or create an
+account without the reviewed identity. Hold the import until these decisions
+are resolved. Keep originals unchanged and document any corrected delivery
+privately alongside its source; retain the mapping/backup receipts after apply.
+
+No horse import has been applied at this preparation stage.
+
+## Development horse import completed — 8 December 2026
+
+The user confirmed there is no 2024 history in this delivery, authorized bypassing
+Roxy (ambiguous managing account) and ignoring the two horses with a missing
+account so they can be added manually, and explicitly requested the import.
+
+A private derived delivery preserves every unexcluded value:
+`../private/source-data/horse-logbooks-full-test-approved-20261208.csv`.
+Its mode-600 `.notes.json` sibling records original and approved hashes, original
+CSV row numbers 37, 38 and 50, excluded values and the user's decision. The
+original `horse-logbooks-full (1).csv` remains unchanged. Future reruns must use
+this approved copy and its immutable receipt; do not inadvertently reintroduce
+excluded rows or reuse a receipt after a destructive reset.
+
+Applied on development only:
+
+```bash
+php scripts/import_horses.php ../private/source-data/horse-logbooks-full-test-approved-20261208.csv --apply
+```
+
+Committed 59 horses across 45 existing managing accounts and 78 historical
+entitlements: 36 for 2025 and 42 for 2026. Both years are retained for the 19
+horses marked in both columns. Total horses are 60 including the unchanged
+system horse. All 59 imported horses offer Renew Logbook for 2027 under the
+configured 1 November rollover. Permanent horse logbook numbers remain NULL;
+next number stays 1001 until an actual purchase/renewal allocates it.
+Historical entitlements have zero amount, unknown product ID 0 and NULL purchase
+date, with no financial transactions or invented dates.
+
+Full private backup:
+`../private/import-workspace-backups/horses-20261208-142637-96a6f74026507c45.jsonl`.
+The source-hash-keyed `horse-source-<sha256>.json` receipt in the same directory
+maps every horse and supplied year to target IDs. Private preview baseline and
+apply log are `horses-approved-20261208-baseline.json` and
+`horses-approved-20261208-apply.log`. Backup completion and mode 600 were checked.
+
+Post-commit checks verified every source horse/year, Renew state, blank permanent
+numbers, safe rerun mapping and unchanged hashes for every table except horses
+and their annual logbook entitlements. Users, People, membership entitlements,
+finance/balances, counters/settings, events, components/pricing and content all
+remain unchanged. Existing/system horse rows were compared exactly. Regression
+checks used temporary tables only and passed before apply.
+
+**Current gate: STOP for user inspection of imported horses/logbook history.
+Roxy and the two missing-account horses remain unimported. No legacy opening
+balances, invitations, payments or staging operations were run.**
+
+## Import preference correction — 8 December 2026
+
+The user confirmed the supplied users had Ride Reminders and Updates enabled on
+the old site and requested that choice be enabled for all imported records.
+Future account/People inserts now set all three underlying optional email flags
+to 1; normal reruns preserve existing choices and subsequent opt-outs.
+
+Applied the explicit one-off correction to all 733 imported users and 733 People
+using the account-import receipt IDs, with private before-images in
+`../private/import-workspace-backups/ride-updates-on-20261208-144005-2e4657f0c0.json`.
+All flags were verified enabled before commit. Other identity fields (apart from
+updated timestamps) and every other table were verified unchanged. No email was
+sent. Temporary-table import tests also verify preservation of a later opt-out.
+
+## Membership starting-number correction — 8 December 2026
+
+Final user instruction: the first membership number after the next fresh
+clear-out/import must be **1001**, superseding earlier 2001 and 1000 instructions.
+The CLI cleanup and its regression test now reset `next_member_number` to 1001.
+The import itself allocates no numbers; the first actual purchase/renewal after
+that clear-out receives 1001. Historical execution records above retain their
+original counter values. Do not rerun cleanup merely to change this counter.
+
+At the user's request, the already allocated test number and current development
+counter were left unchanged. No database correction was applied.
+
+## Development onboarding test links — HTTPS proxy correction
+
+For browser rehearsal through the development proxy, use
+`https://dev-ildra.witecanvas.com:28086/migrate.php?invite=<token>`.
+Port 28085 is HTTP; 28086 requires HTTPS. An earlier manually supplied HTTP link
+could lose its invitation session when an existing Secure PHPSESSID cookie
+prevented an insecure replacement. This failure was reproduced in an isolated
+browser context; the same invitation reached the password form over HTTPS on
+28086 with a Secure session cookie. No invitation reset, password change or
+onboarding submission was needed for diagnosis. Canonical email origins remain
+controlled by the existing environment configuration; this is the local proxy
+address for the user's development test, not a production-domain change.
