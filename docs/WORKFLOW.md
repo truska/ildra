@@ -1314,3 +1314,55 @@ matching membership per person within that tab and labels the selected view.
 fixtures for automatic years, expired separation, counts, route preservation,
 unavailable-year fallback and empty state. Syntax/whitespace checks pass.
 No membership or other database records were changed by this display update.
+
+## Complete imported horse details during logbook renewal — 8 December 2026
+
+A historical logbook no longer locks incomplete horse registration details on
+`logbooks.php?horse_id=...`. The form checks the owned saved horse against the
+existing required-details validator. If incomplete, all registration fields are
+editable/required and validated/saved with the normal owned-horse helper before
+adding the next-year logbook to the existing basket. Submitted values remain on
+validation failure. Complete horse renewals retain qualification-only editing,
+ignoring posted changes to locked details. Shared horses remain excluded.
+No permanent number or paid entitlement is created merely by saving to basket.
+
+Emma's onboarding was verified complete; horse 35 belonged to her and had empty
+imported details. No real password, login, horse or basket data was changed by
+the fix/test. `php scripts/tests/logbook_renewal_details.php` uses temporary tables
+and actual page validation/save fragments to verify editable imported fields,
+required validation, full-detail persistence, locked complete records and no
+premature number allocation. Syntax and whitespace checks pass.
+
+## Horse logbook field validation feedback — 8 December 2026
+
+The logbook registration/renewal detail form now submits with `novalidate` and
+uses server field errors instead of native-browser required-field popups. Missing
+or invalid values show their warning directly above the relevant control, with
+Bootstrap `is-invalid`, `aria-invalid` and `aria-describedby`. Submitted values
+are retained. After a failed Save the page focuses the first invalid control and
+scrolls its field into view. Complete-record renewals validate qualification only;
+incomplete imported horses validate all required fields. Unrelated basket or
+product failures remain page alerts. The shared field partial only adds warnings
+when its caller supplies field errors, leaving other forms' flows intact.
+
+`php scripts/tests/logbook_renewal_details.php /tmp/horse-errors.html` tests actual
+validation/save/template code against temporary tables and generates an optional
+offline fixture. `node scripts/tests/logbook_renewal_details.cjs /tmp/horse-errors.html`
+checks desktop/mobile focus, error associations and preserved values. These
+checks passed, as did syntax and whitespace checks. No real account, horse,
+basket or payment records changed during verification.
+
+## Account totals count covered subjects once — 8 December 2026
+
+The Account summary's active membership and horse-logbook figures count unique
+covered Person/horse IDs rather than annual purchase rows. Current-year and
+next-year coverage during the configured rollover overlap therefore count once.
+Memberships must provide current coverage; dormant future purchases do not add
+active subjects. Horse counts use the existing calculated active logbook status.
+Annual purchase/history rows and renewal eligibility remain unchanged. At year
+end, subjects with no renewed coverage drop out through the existing expiry rule.
+
+`php scripts/tests/account_active_counts.php` checks duplicate annual coverage,
+multiple people/horses, future pending purchases, January expiry and empty states.
+A read-only check of Emma's records confirms one active membership and two
+covered horses. No database records were changed by this display correction.

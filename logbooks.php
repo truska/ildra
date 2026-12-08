@@ -49,7 +49,13 @@ if ($preselectedHorse) {
 $logbookAbout = fetchScreenGuidance($pdo, 'logbook_about');
 
 $horseDetails = $preselectedHorse ?: [];
+$horseDetailsErrors = [];
 $horseQualifications = fetchHorseQualifications($pdo);
+// Historical logbooks do not prove that imported registration details are complete.
+$horseCompletionAlerts = [];
+$horseDetailsReadOnly = $isHorseRenewal && $preselectedHorse
+    && horseLogbookDetailsAreValid($pdo, $preselectedHorse, $horseCompletionAlerts);
+
 $isChoiceStep = isset($_GET['choose']) && $preselectedHorse !== null;
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'register_only') {
@@ -79,19 +85,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
         header('Location: ' . $basePath . '/logbooks?horse_id=' . (int)($_POST['horse_id'] ?? 0));
         exit;
     }
-    $horseDetails = $isHorseRenewal
+    $horseDetails = $horseDetailsReadOnly
         ? array_replace($preselectedHorse, ['qualification_id' => $_POST['qualification_id'] ?? ''])
         : array_replace($preselectedHorse ?: [], $_POST);
     $isChoiceStep = false;
-    if ($isHorseRenewal) {
-        $allowedQualificationIds = array_column(array_filter($horseQualifications, static fn(array $q): bool => !in_array(strtolower(trim((string)$q['name'])), ['platinum', 'diamond'], true)), 'id');
-        if (!in_array((int)$horseDetails['qualification_id'], array_map('intval', $allowedQualificationIds), true)) {
-            $alerts[] = ['type' => 'danger', 'message' => 'Select a valid qualification.'];
-        }
-    }
-    if (!$preselectedHorse || (!$isHorseRenewal && !horseLogbookDetailsAreValid($pdo, $horseDetails, $alerts))) {
-        if (!$preselectedHorse) $alerts[] = ['type' => 'danger', 'message' => 'Select a horse for this logbook.'];
-    }
+    $horseDetailsErrors = horseLogbookFormErrors($horseDetails, $horseQualifications, $horseDetailsReadOnly);
+    if ($horseDetailsErrors) $alerts[] = ['type'=>'danger', 'message'=>'Please check the highlighted horse details.'];
+    if (!$preselectedHorse) $alerts[] = ['type'=>'danger', 'message'=>'Select a horse for this logbook.'];
 
     $typeId = (int)($_POST['logbook_type_id'] ?? 0);
     $logbookType = fetchPurchasableHorseLogbookType($pdo, $siteSettings);
@@ -126,7 +126,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
         }
 
         if (!$alerts) {
-            if ($isHorseRenewal) {
+            if ($horseDetailsReadOnly) {
                 $stmt = $pdo->prepare('UPDATE horses SET qualification_id = ? WHERE id = ? AND owner_user_id = ?');
                 $stmt->execute([(int)$horseDetails['qualification_id'], $horseId, (int)$currentUser['id']]);
                 $savedId = $horseId;
@@ -291,12 +291,12 @@ $navItemEventsUrl = $basePath . '/events';
                                             <?php else: ?>
                                                 <h2 class="h5">Horse logbook registration</h2>
                                                 <div class="text-danger small mb-3 screen-guidance"><?php echo screenGuidanceHtml($pdo, 'logbook_form_intro'); ?></div>
-                                                <form method="post" class="row g-3">
+                                                <form method="post" class="row g-3" id="horse-logbook-form" novalidate>
                                                     <input type="hidden" name="action" value="add_logbook">
                                                     <input type="hidden" name="save_details" value="1">
                                                     <input type="hidden" name="logbook_type_id" value="<?php echo (int)$type['id']; ?>">
                                                     <input type="hidden" name="horse_id" value="<?php echo (int)$preselectedHorse['id']; ?>">
-<?php $horseDetailsRequired = true; $horseDetailsReadOnly = $isHorseRenewal; include __DIR__ . '/views/horse_details_fields.php'; ?>
+<?php $horseDetailsRequired = true; include __DIR__ . '/views/horse_details_fields.php'; ?>
                                                     <div class="col-12 d-flex gap-2"><button class="btn btn-success">Save and add logbook to basket</button>
                                                     <a class="btn btn-outline-secondary" href="<?php echo h($basePath); ?>/account?view=horses">Cancel</a></div>
                                                 </form>
@@ -355,5 +355,16 @@ $navItemEventsUrl = $basePath . '/events';
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+<?php if ($horseDetailsErrors): ?>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const firstInvalid = document.querySelector('#horse-logbook-form [aria-invalid="true"]');
+    if (firstInvalid) {
+        firstInvalid.focus({preventScroll:true});
+        firstInvalid.closest('.col-12').scrollIntoView({behavior:'smooth', block:'center'});
+    }
+});
+</script>
+<?php endif; ?>
 </body>
 </html>

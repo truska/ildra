@@ -3986,6 +3986,29 @@ function archivePersonForUser(?PDO $pdo, int $ownerUserId, int $personId, array 
     }
 }
 
+/** Field-level errors for the owned horse logbook registration/renewal form. */
+function horseLogbookFormErrors(array $data, array $qualifications, bool $qualificationOnly = false): array
+{
+    $fields = ['name'=>'Horse name', 'breed'=>'Breed', 'colour'=>'Colour', 'sex'=>'Sex',
+        'height_cm'=>'Height', 'qualification_id'=>'Qualification', 'year_of_birth'=>'Year of birth',
+        'passport_number'=>'Passport number', 'owner_name'=>'Owner name'];
+    if ($qualificationOnly) $fields = ['qualification_id'=>'Qualification'];
+    $errors = [];
+    foreach ($fields as $field=>$label) if (trim((string)($data[$field] ?? '')) === '') $errors[$field] = $label . ' is required.';
+    $ids = array_map(static fn(array $row): int => (int)$row['id'], array_filter($qualifications,
+        static fn(array $row): bool => !in_array(strtolower(trim((string)$row['name'])), ['platinum','diamond'], true)));
+    if (!isset($errors['qualification_id']) && !in_array((int)($data['qualification_id'] ?? 0), $ids, true)) $errors['qualification_id'] = 'Select a valid qualification.';
+    if (!$qualificationOnly) {
+        foreach (['name'=>255, 'owner_name'=>255, 'breed'=>120, 'colour'=>120, 'passport_number'=>32] as $field=>$limit) {
+            if (mb_strlen((string)($data[$field] ?? '')) > $limit) $errors[$field] = $fields[$field] . ' must be ' . $limit . ' characters or fewer.';
+        }
+        if (!isset($errors['sex']) && !in_array($data['sex'], ['Mare','Gelding','Stallion'], true)) $errors['sex'] = 'Select Mare, Gelding or Stallion.';
+        if (!isset($errors['height_cm']) && (!ctype_digit((string)$data['height_cm']) || (int)$data['height_cm'] <= 0)) $errors['height_cm'] = 'Select a valid height.';
+        if (!isset($errors['year_of_birth']) && (!birth_year_is_valid((string)$data['year_of_birth']) || (int)$data['year_of_birth'] < 1980)) $errors['year_of_birth'] = 'Enter a birth year from 1980 to the current year.';
+    }
+    return $errors;
+}
+
 function horseLogbookDetailsAreValid(?PDO $pdo, array $data, array &$alerts): bool
 {
     $fields = ['name' => 'Horse name', 'owner_name' => 'Owner name', 'breed' => 'Breed',

@@ -158,8 +158,11 @@ if ($isLoggedIn) {
     }));
 }
 $userHorseLogbooks = $isLoggedIn ? fetchHorseLogbooksForUser($pdo, $userId) : [];
-$activeHorseLogbookCount = count(array_filter($userHorseLogbooks, static fn(array $row): bool => ($row['status'] ?? '') === 'active'));
-$activeMembershipCount = count($activeMembershipPurchases);
+// Count covered people/horses once during overlapping annual renewal periods.
+$activeHorseLogbookCount = count(array_unique(array_map('intval', array_column(array_filter($userHorseLogbooks,
+    static fn(array $row): bool => ($row['status'] ?? '') === 'active' && (int)($row['horse_id'] ?? 0) > 0), 'horse_id'))));
+$activeMembershipCount = count(array_unique(array_map('intval', array_column(array_filter($activeMembershipPurchases,
+    static fn(array $row): bool => (int)($row['member_id'] ?? 0) > 0 && membership_purchase_is_current($row, $siteSettings)), 'member_id'))));
 $previousMembershipCount = count($previousMembershipPurchases);
 $loggedInMembershipNumber = '';
 if ($isLoggedIn && $activeMembershipPurchases) {
