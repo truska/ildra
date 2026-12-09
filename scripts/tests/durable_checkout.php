@@ -8,6 +8,7 @@ require dirname(__DIR__,2).'/finance.php';
 require dirname(__DIR__,2).'/coupons.php';
 require dirname(__DIR__,2).'/stripe.php';
 require dirname(__DIR__,2).'/checkout_fulfilment.php';
+require __DIR__.'/durable_checkout_modes.php';
 date_default_timezone_set('Europe/London');
 function durableCheck(bool $ok,string $message): void { if (!$ok) throw new RuntimeException($message); }
 function durableReject(callable $operation,string $message): void {try{$operation();}catch(Throwable $e){return;}throw new RuntimeException($message);}
@@ -39,7 +40,7 @@ $pdo->exec("INSERT INTO membership_types(id,name,cost,membership_year,status,all
 $logbook=(int)$pdo->query('SELECT id FROM horse_logbook_types ORDER BY id LIMIT 1')->fetchColumn();
 $pdo->exec("UPDATE site_settings SET setting_value='1001' WHERE setting_key IN ('next_member_number','next_horse_logbook_number')");
 $year=membership_purchase_year(getSiteSettings($pdo));
-$stripe=['secret_key'=>'sk_test_mock','publishable_key'=>'pk_test_mock','currency'=>'gbp','webhook_secret'=>'whsec_mock'];
+$stripe=['secret_key'=>'rk_test_mock','publishable_key'=>'pk_test_mock','currency'=>'gbp','webhook_secret'=>'whsec_mock'];
 $sessions=[];$created=0;$calls=[];
 $api=function(string $method,string $path,array $params=[],array $headers=[]) use (&$sessions,&$created,&$calls): array {
     $calls[]=[$method,$path];

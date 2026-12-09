@@ -151,3 +151,14 @@ No fixture reads real customer rows or contacts Stripe/SMTP.
 
 Reviewed Stripe's fulfilment guidance:
 https://docs.stripe.com/checkout/fulfillment.md?ui=full-page
+
+## Restricted Stripe keys correction — 9 December 2026
+
+`basketCheckoutMode()` accepts `sk_live_`, `sk_test_`, `rk_live_` and `rk_test_`
+keys, each with a matching `pk_live_` or `pk_test_` publishable key. Missing,
+malformed and mixed-mode keys fail closed. This is a source-only correction;
+no database migration or production credential changes are required.
+`php scripts/tests/durable_checkout_modes.php` covers all four prefixes, mode
+mismatches and invalid/missing values without database/provider calls. The full
+durable checkout fixture now uses `rk_test_`; the independent concurrency
+fixture retains `sk_test_` coverage.

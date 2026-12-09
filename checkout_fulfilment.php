@@ -40,7 +40,7 @@ function basketCheckoutPence(mixed $amount): int
 function basketCheckoutMode(array $stripe): bool
 {
     $secret=(string)($stripe['secret_key']??'');$public=(string)($stripe['publishable_key']??'');
-    if (!preg_match('/^sk_(live|test)_/',$secret,$m) || !str_starts_with($public,'pk_'.$m[1].'_')) throw new RuntimeException('Stripe keys must use the same payment mode.');
+    if (!preg_match('/\A(?:sk|rk)_(live|test)_[A-Za-z0-9]+\z/',$secret,$m) || !preg_match('/\Apk_(live|test)_[A-Za-z0-9]+\z/',$public,$p) || $m[1]!==$p[1]) throw new RuntimeException('Stripe keys must use the same payment mode.');
     return $m[1]==='live';
 }
 
