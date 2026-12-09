@@ -7,7 +7,7 @@ require_once __DIR__ . '/table_sort.php';
 if (!canManageArchives((string)($currentUser['role'] ?? ''))) { http_response_code(403); exit('Access denied.'); }
 if (!$pdo) { http_response_code(503); exit('Database unavailable.'); }
 $requestedTab = (string)($_POST['tab'] ?? $_GET['tab'] ?? 'pages');
-$activeTab = in_array($requestedTab, ['pages','announcements','events','venues','users','people','horses','awards','news','library','advertising','faqs'], true) ? $requestedTab : 'pages';
+$activeTab = in_array($requestedTab, ['pages','announcements','events','venues','users','people','horses','awards','news','library','advertising','faqs','dev_tasks'], true) ? $requestedTab : 'pages';
 // Perform additive setup before any transactional archive action.
 if ($activeTab === 'pages') {
 fetchPages($pdo);
@@ -23,9 +23,17 @@ elseif ($activeTab === 'awards') ensureAwardsTables($pdo);
 elseif ($activeTab === 'news') ensureNewsTables($pdo);
 elseif ($activeTab === 'library') ensureAssetLibraryTable($pdo);
 elseif ($activeTab === 'advertising') ensureAdvertisingTable($pdo);
+elseif ($activeTab === 'dev_tasks') ensureDevTaskTables($pdo);
 elseif ($activeTab === 'faqs') ensureContentArchiveColumn($pdo, 'faqs');
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
+    if ($activeTab === 'dev_tasks') {
+        if (in_array($action, ['restore','purge'], true) && devTaskArchiveAction($pdo, (int)($_POST['id'] ?? 0), $action, $currentUser, (string)($_POST['delete_confirmation'] ?? ''), $alerts)) {
+            if ($alerts) $_SESSION['flash_alerts'] = $alerts;
+            $_SESSION['flash_success'] = $action === 'restore' ? 'Task restored to its previous status.' : 'Task, conversation and uploaded attachments permanently deleted.';
+        } else $_SESSION['flash_alerts'] = $alerts ?: [['type'=>'danger','message'=>'Invalid task archive action.']];
+        header('Location: archives.php?tab=dev_tasks'); exit;
+    }
     if (isset(contentArchiveTypes()[$activeTab])) {
         if ($action === 'restore_content' && changeContentArchiveState($pdo, $activeTab, (int)($_POST['id']??0), false, $alerts)) {
             $_SESSION['flash_success'] = 'Item restored as a draft. Review it before publishing or enabling.';
@@ -104,8 +112,9 @@ unset($column);
 $table = $activeTab === 'pages' ? admin_table_prepare(fetchArchivedPages($pdo), $columns, 'updated_at') : null;
 admin_layout_start('Archives', 'archives');
 ?>
-<ul class="nav nav-tabs mb-4"><?php foreach (['pages'=>'Pages','announcements'=>'Announcements','events'=>'Events','venues'=>'Venues','users'=>'Users','people'=>'People','horses'=>'Horses','awards'=>'Awards','news'=>'News & Ride Reports','library'=>'Document & Image Library','advertising'=>'Advertising','faqs'=>'FAQs'] as $tab=>$label): ?><li class="nav-item"><a class="nav-link <?php echo $activeTab === $tab ? 'active' : ''; ?>" href="archives.php?tab=<?php echo $tab; ?>" <?php echo $activeTab === $tab ? 'aria-current="page"' : ''; ?>><?php echo h($label); ?></a></li><?php endforeach; ?></ul>
+<ul class="nav nav-tabs mb-4"><?php foreach (['pages'=>'Pages','announcements'=>'Announcements','events'=>'Events','venues'=>'Venues','users'=>'Users','people'=>'People','horses'=>'Horses','awards'=>'Awards','news'=>'News & Ride Reports','library'=>'Document & Image Library','advertising'=>'Advertising','faqs'=>'FAQs','dev_tasks'=>'Dev Tasks'] as $tab=>$label): ?><li class="nav-item"><a class="nav-link <?php echo $activeTab === $tab ? 'active' : ''; ?>" href="archives.php?tab=<?php echo $tab; ?>" <?php echo $activeTab === $tab ? 'aria-current="page"' : ''; ?>><?php echo h($label); ?></a></li><?php endforeach; ?></ul>
 <?php if (isset(contentArchiveTypes()[$activeTab])) { require __DIR__.'/archive_content.php'; admin_layout_end(); return; } ?>
+<?php if ($activeTab === 'dev_tasks') { require __DIR__.'/archive_dev_tasks.php'; admin_layout_end(); return; } ?>
 <?php if ($activeTab === 'awards') { require __DIR__ . '/archive_awards.php'; admin_layout_end(); return; } ?>
 <?php if ($activeTab==='users') { require __DIR__.'/archive_users.php'; admin_layout_end(); return; } ?>
 <?php if (in_array($activeTab,['people','horses'],true)) { require __DIR__.'/archive_subjects.php'; admin_layout_end(); return; } ?>

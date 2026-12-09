@@ -8,7 +8,7 @@ function ensureDevTaskTables(?PDO $pdo): void
         id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         title VARCHAR(255) NOT NULL,
         priority TINYINT UNSIGNED NOT NULL DEFAULT 3,
-        status ENUM('open','completed','future','closed','on_hold') NOT NULL DEFAULT 'open',
+        status ENUM('open','completed','future','closed','on_hold','archived') NOT NULL DEFAULT 'open',
         created_by INT UNSIGNED NOT NULL,
         updated_by INT UNSIGNED DEFAULT NULL,
         task_notes MEDIUMTEXT NOT NULL,
@@ -24,9 +24,10 @@ function ensureDevTaskTables(?PDO $pdo): void
         INDEX idx_dev_tasks_next_action_by (next_action_by)
     ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
     $statusColumn = $pdo->query("SHOW COLUMNS FROM dev_tasks LIKE 'status'")->fetch() ?: [];
-    if (!str_contains(strtolower((string)($statusColumn['Type'] ?? '')), 'on_hold')) {
-        $pdo->exec("ALTER TABLE dev_tasks MODIFY COLUMN status ENUM('open','completed','future','closed','on_hold') NOT NULL DEFAULT 'open'");
+    if (!str_contains(strtolower((string)($statusColumn['Type'] ?? '')), 'archived')) {
+        $pdo->exec("ALTER TABLE dev_tasks MODIFY COLUMN status ENUM('open','completed','future','closed','on_hold','archived') NOT NULL DEFAULT 'open'");
     }
+    $pdo->exec("ALTER TABLE dev_tasks ADD COLUMN IF NOT EXISTS archived_from_status VARCHAR(32) DEFAULT NULL");
     $pdo->exec("ALTER TABLE dev_tasks ADD COLUMN IF NOT EXISTS next_action_by INT UNSIGNED DEFAULT NULL AFTER created_by");
     $pdo->exec("ALTER TABLE dev_tasks ADD COLUMN IF NOT EXISTS next_action_group VARCHAR(32) DEFAULT NULL AFTER next_action_by");
     $pdo->exec("ALTER TABLE dev_tasks ADD COLUMN IF NOT EXISTS updated_by INT UNSIGNED DEFAULT NULL AFTER created_by");
@@ -144,7 +145,7 @@ function devTaskAddMessage(PDO $pdo, int $taskId, string $message, array $file, 
     if ($alerts) return false;
     $image = devTaskUpload($file, $alerts);
     if ($alerts) return false;
-    $stmt = $pdo->prepare('INSERT INTO dev_task_messages (task_id,user_id,author_name,message,image_filename) SELECT id,:user,:author,:message,:image FROM dev_tasks WHERE id=:task');
+    $stmt = $pdo->prepare("INSERT INTO dev_task_messages (task_id,user_id,author_name,message,image_filename) SELECT id,:user,:author,:message,:image FROM dev_tasks WHERE id=:task AND status<>'archived'");
     $stmt->execute([':user'=>(int)$user['id'], ':author'=>devTaskAuthorName($user), ':message'=>$message, ':image'=>$image, ':task'=>$taskId]);
     if (!$stmt->rowCount()) { $alerts[]=['type'=>'danger','message'=>'Task not found.']; return false; }
     $pdo->prepare('UPDATE dev_tasks SET updated_at=NOW(),updated_by=:user WHERE id=:id')->execute([':user'=>(int)$user['id'], ':id'=>$taskId]);
@@ -153,7 +154,100 @@ function devTaskAddMessage(PDO $pdo, int $taskId, string $message, array $file, 
 
 function devTaskSaveNotes(PDO $pdo, int $taskId, string $notes, array $user): bool
 {
-    $stmt = $pdo->prepare('UPDATE dev_tasks SET task_notes=:notes,updated_by=:user WHERE id=:id');
+    $stmt = $pdo->prepare("UPDATE dev_tasks SET task_notes=:notes,updated_by=:user WHERE id=:id AND status<>'archived'");
     $stmt->execute([':notes'=>trim($notes), ':user'=>(int)$user['id'], ':id'=>$taskId]);
     return true;
+}
+
+function devTaskCanManageArchives(array $user): bool
+{
+    return in_array(strtolower((string)($user['role'] ?? '')), ['developer','superadmin','admin'], true);
+}
+
+function fetchArchivedDevTasks(PDO $pdo): array
+{
+    return $pdo->query("SELECT * FROM dev_tasks WHERE status='archived' ORDER BY updated_at DESC,id DESC")->fetchAll() ?: [];
+}
+
+/** Keep task metadata/conversation on archive; delete database children only on confirmed purge. */
+function devTaskArchiveAction(PDO $pdo, int $id, string $action, array $user, string $confirmation, array &$alerts, ?string $webRoot = null): bool
+{
+    if (!devTaskCanManageArchives($user)) {
+        $alerts[] = ['type'=>'danger','message'=>'You do not have permission to manage task archives.'];
+        return false;
+    }
+    if (!in_array($action, ['archive','restore','purge'], true) || $id < 1) {
+        $alerts[] = ['type'=>'danger','message'=>'Invalid task archive action.'];
+        return false;
+    }
+    if ($action === 'purge' && $confirmation !== 'DELETE') {
+        $alerts[] = ['type'=>'danger','message'=>'Type DELETE in capital letters to confirm. Nothing was changed.'];
+        return false;
+    }
+    $staged = []; $stagingDirectory = null; $committed = false;
+    try {
+        $pdo->beginTransaction();
+        $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $stmt = $pdo->prepare('SELECT * FROM dev_tasks WHERE id=?'.$lock);
+        $stmt->execute([$id]);
+        $task = $stmt->fetch();
+        if (!$task || (($task['status'] === 'archived') !== ($action !== 'archive'))) {
+            throw new RuntimeException('The task is missing or its archive state has changed. Refresh the list.');
+        }
+        if ($action === 'purge') {
+            $stmt = $pdo->prepare('SELECT image_filename FROM dev_task_messages WHERE task_id=?'.$lock);
+            $stmt->execute([$id]);
+            $filenames = array_unique(array_filter($stmt->fetchAll(PDO::FETCH_COLUMN), static fn($name): bool => is_string($name) && $name !== ''));
+            $paths = [];
+            $base = ($webRoot ?? __DIR__).'/filestore/images/dev-tasks';
+            foreach ($filenames as $filename) {
+                if ($filename !== basename($filename) || in_array($filename, ['.','..'], true) || str_contains($filename, '\\')) throw new RuntimeException('Invalid attachment path. No task was deleted.');
+                $shared = $pdo->prepare('SELECT id FROM dev_task_messages WHERE image_filename=? AND task_id<>? LIMIT 1'.$lock);
+                $shared->execute([$filename, $id]);
+                if ($shared->fetchColumn() !== false) throw new RuntimeException('An attachment is also linked to another task. Resolve that link before deleting.');
+                foreach (['original','lg','sm'] as $size) {
+                    $path = $base.'/'.$size.'/'.$filename;
+                    if (!file_exists($path) && !is_link($path)) continue;
+                    $realBase = realpath($base);
+                    if (!$realBase || is_link($path) || realpath($path) !== $realBase.'/'.$size.'/'.$filename || !is_file($path) || !is_writable(dirname($path))) throw new RuntimeException('A task attachment cannot be safely removed. No task was deleted.');
+                    $paths[] = $path;
+                }
+            }
+            if ($paths) {
+                $stagingDirectory = sys_get_temp_dir().'/ildra-task-purge-'.bin2hex(random_bytes(16));
+                if (!mkdir($stagingDirectory, 0700)) throw new RuntimeException('Cannot prepare attachment deletion.');
+                // Keep a private recovery map until database commit and file removal complete.
+                if (file_put_contents($stagingDirectory.'/paths.json', json_encode($paths, JSON_THROW_ON_ERROR)) === false) throw new RuntimeException('Cannot record attachment deletion.');
+                foreach ($paths as $index=>$path) {
+                    $temporary = $stagingDirectory.'/'.$index;
+                    if (!rename($path, $temporary)) throw new RuntimeException('Cannot stage attachment deletion.');
+                    $staged[$path] = $temporary;
+                }
+            }
+            $pdo->prepare('DELETE FROM dev_task_messages WHERE task_id=?')->execute([$id]);
+            $pdo->prepare("DELETE FROM dev_tasks WHERE id=? AND status='archived'")->execute([$id]);
+        } elseif ($action === 'archive') {
+            $pdo->prepare("UPDATE dev_tasks SET archived_from_status=status,status='archived',updated_by=? WHERE id=?")->execute([(int)$user['id'], $id]);
+        } else {
+            $status = in_array($task['archived_from_status'], ['open','completed','future','closed','on_hold'], true) ? $task['archived_from_status'] : 'open';
+            $pdo->prepare('UPDATE dev_tasks SET status=?,archived_from_status=NULL,updated_by=? WHERE id=?')->execute([$status, (int)$user['id'], $id]);
+        }
+        $pdo->commit();
+        $committed = true;
+        foreach ($staged as $temporary) if (!unlink($temporary)) throw new RuntimeException('Temporary attachment cleanup failed.');
+        if ($stagingDirectory) { unlink($stagingDirectory.'/paths.json'); rmdir($stagingDirectory); }
+        return true;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if ($committed) {
+            $alerts[] = ['type'=>'warning','message'=>'Task deleted, but private attachment cleanup needs attention: '.$stagingDirectory];
+            return true;
+        }
+        $restored = true;
+        foreach (array_reverse($staged, true) as $path=>$temporary) if (!rename($temporary, $path)) $restored = false;
+        if ($stagingDirectory && $restored) { if (is_file($stagingDirectory.'/paths.json')) unlink($stagingDirectory.'/paths.json'); rmdir($stagingDirectory); }
+        if (!$restored) $alerts[] = ['type'=>'danger','message'=>'Attachment recovery needs attention: '.$stagingDirectory];
+        $alerts[] = ['type'=>'danger','message'=>$e instanceof PDOException ? 'The task archive action could not be saved. Nothing was changed.' : $e->getMessage()];
+        return false;
+    }
 }

@@ -9,7 +9,7 @@ require dirname(__DIR__,2).'/admin/media_image_actions.php';
 ini_set('session.save_path','/tmp');session_start();
 function recordImageCheck(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 $a=[];$pdo=createPdo(loadAppConfig(),$a);if(!$pdo)throw new RuntimeException('Database unavailable');
-foreach(['award_catalog','advertising','announcements','asset_library','dev_task_messages'] as $table){
+foreach(['award_catalog','advertising','announcements','asset_library','dev_tasks','dev_task_messages'] as $table){
     $pdo->exec("CREATE TEMPORARY TABLE record_image_seed LIKE `$table`");
     $pdo->exec("CREATE TEMPORARY TABLE `$table` LIKE record_image_seed");$pdo->exec('DROP TEMPORARY TABLE record_image_seed');
     recordImageCheck(str_contains($pdo->query("SHOW CREATE TABLE `$table`")->fetch(PDO::FETCH_NUM)[1],'CREATE TEMPORARY TABLE'),'Non-temporary table');
@@ -42,8 +42,13 @@ try{
         recordImageCheck(\RecordImageFixture\removeContentRecordImage($pdo,'announcement',$id,$type),'Announcement removal failed');
         $row=$pdo->query('SELECT * FROM announcements WHERE id='.$id)->fetch();recordImageCheck((int)$row['asset_id']===0&&$row['revision']!=='old-revision'&&$row['body_html']==='Keep this text','Announcement state incorrect');
     }
+    $pdo->exec("ALTER TABLE dev_tasks MODIFY COLUMN status ENUM('open','completed','future','closed','on_hold','archived') NOT NULL DEFAULT 'open'");
+    $pdo->exec("INSERT INTO dev_tasks(id,title,status,created_by,task_notes) VALUES(7,'Fixture','archived',1,'')");
     $pdo->exec("INSERT INTO dev_task_messages(id,task_id,user_id,author_name,message,image_filename) VALUES (1,7,1,'Fixture','Keep this message','screenshot.jpg')");recordImageFiles($root,'dev-tasks','screenshot.jpg',['original','lg','sm']);
     recordImageCheck(!\RecordImageFixture\removeContentRecordImage($pdo,'task_screenshot',1,'8'),'Wrong task could remove screenshot');
+    recordImageCheck(!\RecordImageFixture\removeContentRecordImage($pdo,'task_screenshot',1,'7'),'Archived screenshot cannot be removed through stale form');
+    recordImageCheck(is_file($root.'/filestore/images/dev-tasks/original/screenshot.jpg'),'Archived screenshot retained');
+    $pdo->exec("UPDATE dev_tasks SET status='open' WHERE id=7");
     recordImageCheck(\RecordImageFixture\removeContentRecordImage($pdo,'task_screenshot',1,'7'),'Screenshot removal failed');
     recordImageCheck($pdo->query('SELECT message FROM dev_task_messages WHERE id=1')->fetchColumn()==='Keep this message','Message was deleted');
     recordImageCheck(!is_file($root.'/filestore/images/dev-tasks/original/screenshot.jpg'),'Screenshot original retained');

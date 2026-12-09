@@ -488,3 +488,17 @@ the same database and that destination pins match before proceeding. Run
 connection-failure tests. Run `php scripts/launch_cleanup.php` only in preview
 mode, then stop for review as required by GO_LIVE_RUNBOOK.md. Never use a real
 import, cleanup, bounce fetch or webhook event as a deployment smoke test.
+
+
+## Dev task archives — 9 December 2026
+
+Deploy the development source normally after destination backups. Task and archive
+pages perform the additive status enum/archived_from_status setup before actions;
+manual equivalent: migrations/2026-12-09-dev-task-archives.sql. No data is archived
+or deleted merely by deployment. Keep the new archive template and served PHP
+files readable (664). No new upload section or size directory is introduced.
+Check the actual PHP user's ability to rename/delete in existing
+filestore/images/dev-tasks/{original,lg,sm} and to create private temporary files;
+permanent deletion stages attachments there before the database commit. Use a
+disposable fixture for archive/restore/purge acceptance, never an existing task.
+See WORKFLOW.md for retention, confirmation and interrupted-operation recovery.

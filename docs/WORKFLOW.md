@@ -1404,3 +1404,33 @@ it checks matching/mismatched ownership, other People/horses, active/protected/r
 confirmation guards, late history references, atomic combined cleanup, notes,
 restore and re-registration with the deleted email. No real accounts or email
 were changed. This is manual cleanup, not a scheduled 90-day purge.
+
+
+## Dev task archives — 9 December 2026
+
+Dev Tasks adds Archived to the status selector for Developer/Superadmin/Admin.
+Selecting it and Update Task opens a button-only confirmation; archiving
+preserves the previous status, assignment, priority, notes, closure details and
+conversation/screenshots. All main views, including All, exclude archived tasks.
+Archived Tasks links to the appended Admin → Archives → Dev Tasks tab. Restore
+returns to the previous status. Archived task edits/replies and screenshot removal
+are rejected, including stale forms. Existing task access is otherwise unchanged.
+
+Permanently Delete requires exact typed `DELETE` and removes the archived task,
+its conversation and every linked uploaded screenshot rendition (original/lg/sm).
+These are the current task attachment types. No unrelated Library files are
+removed. A filename shared with another task blocks deletion for review. Files
+are moved into a private temporary staging directory before database deletion;
+database failure restores them. After commit staged files are removed. A cleanup
+failure is reported with the private staging path rather than silently abandoned.
+A process/server crash can require manual recovery from its private `paths.json`;
+check database commit state before restoring numbered files to their mapped paths.
+
+Schema adds the archived enum value and nullable archived_from_status through
+ensureDevTaskTables(), before transactional actions. Equivalent manual SQL is
+migrations/2026-12-09-dev-task-archives.sql. Tests:
+`php scripts/tests/dev_task_archives.php --mysql` uses in-memory fixtures, temporary
+database tables and synthetic files only; `node scripts/tests/dev_task_archives.cjs`
+checks desktop/mobile archive confirmation and typed purge confirmation with submissions intercepted. Screenshot
+removal regressions also check archived-task protection. No real tasks are changed
+by these tests.

@@ -21,6 +21,10 @@ function removeContentRecordImage(PDO $pdo, string $kind, int $id, string $scope
     $filename='';$removeFiles=false;
     $pdo->beginTransaction();
     try {
+        if ($kind === 'task_screenshot') {
+            $parent=$pdo->prepare('SELECT status FROM dev_tasks WHERE id=? FOR UPDATE');$parent->execute([(int)$scope]);
+            if ($parent->fetchColumn() === 'archived') { $pdo->rollBack(); return false; }
+        }
         $statement=$pdo->prepare("SELECT * FROM `$table` WHERE $where FOR UPDATE");$statement->execute($parameters);$record=$statement->fetch();
         if (!$record || (empty($record[$fileColumn??'']) && empty($record[$assetColumn??'']))) {$pdo->rollBack();return false;}
         $updates=[];

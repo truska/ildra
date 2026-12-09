@@ -11,6 +11,18 @@ if (empty($_SESSION['dev_task_csrf'])) $_SESSION['dev_task_csrf'] = bin2hex(rand
 $csrf = (string)$_SESSION['dev_task_csrf'];
 $canEditTaskTitle = strtolower((string)($currentUser['role'] ?? '')) === 'developer';
 
+// Archived tasks can only be restored or purged from Archives, including stale forms.
+if ($taskId > 0) {
+    $state = $pdo->prepare('SELECT status FROM dev_tasks WHERE id=?');
+    $state->execute([$taskId]);
+    if ($state->fetchColumn() === 'archived') {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+            http_response_code(409); exit('This task is archived. Restore it from Archives before editing.');
+        }
+        header('Location: '.(devTaskCanManageArchives($currentUser) ? 'archives.php?tab=dev_tasks' : 'dev_tasks.php')); exit;
+    }
+}
+
 $canRemoveTaskImages = in_array(strtolower((string)($currentUser['role'] ?? '')), ['developer','superadmin','admin','manager'], true);
 $removeTaskImageHandled = false;
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'remove_record_image') {
@@ -27,7 +39,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$removeTaskImageHandled) {
         $alerts[] = ['type'=>'danger','message'=>'Your session token expired. Please try again.'];
     } else {
         $action = (string)($_POST['action'] ?? '');
-        if ($action === 'create') {
+        if (($action === 'archive_task' || (in_array($action, ['save_task','status'], true) && ($_POST['status'] ?? '') === 'archived')) && $taskId > 0) {
+            if (devTaskArchiveAction($pdo, $taskId, 'archive', $currentUser, (string)($_POST['delete_confirmation'] ?? ''), $alerts)) {
+                $_SESSION['flash_success']='Task archived. Its conversation and screenshots have been retained.';
+                header('Location: dev_tasks.php'); exit;
+            }
+        } elseif ($action === 'create') {
             $newId = devTaskCreate($pdo, $_POST, $_FILES['image'] ?? [], $currentUser, $alerts);
             if ($newId) { $_SESSION['flash_success']='Dev task created.'; header('Location: dev_task.php?id='.$newId); exit; }
         } elseif ($action === 'save_title' && $taskId > 0) {
@@ -39,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$removeTaskImageHandled) {
                 if ($title === '' || mb_strlen($title) > 255) {
                     $alerts[] = ['type'=>'danger','message'=>'Enter a task title between 1 and 255 characters.'];
                 } else {
-                    $stmt = $pdo->prepare('UPDATE dev_tasks SET title=:title,updated_by=:user WHERE id=:id');
+                    $stmt = $pdo->prepare("UPDATE dev_tasks SET title=:title,updated_by=:user WHERE id=:id AND status<>'archived'");
                     $stmt->execute([':title'=>$title, ':user'=>(int)$currentUser['id'], ':id'=>$taskId]);
                     $_SESSION['flash_success']='Task title updated.';
                     header('Location: dev_task.php?id='.$taskId); exit;
@@ -56,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$removeTaskImageHandled) {
                 $_SESSION['flash_success']='Task notes updated.'; header('Location: dev_task.php?id='.$taskId.'#task-notes'); exit;
             }
         } elseif ($action === 'close_task' && $taskId > 0) {
-            $stmt = $pdo->prepare("UPDATE dev_tasks SET status='closed',priority=6,next_action_by=NULL,next_action_group=NULL,closed_by=:closed_by,closed_at=:closed_at,updated_by=:updated_by WHERE id=:id");
+            $stmt = $pdo->prepare("UPDATE dev_tasks SET status='closed',priority=6,next_action_by=NULL,next_action_group=NULL,closed_by=:closed_by,closed_at=:closed_at,updated_by=:updated_by WHERE id=:id AND status<>'archived'");
             $stmt->execute([':closed_by'=>(int)$currentUser['id'], ':closed_at'=>date('Y-m-d H:i:s'), ':updated_by'=>(int)$currentUser['id'], ':id'=>$taskId]);
             $_SESSION['flash_success']='Task closed, next action unassigned and priority set to 6 — N/A-Done.';
             header('Location: dev_task.php?id='.$taskId); exit;
@@ -68,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$removeTaskImageHandled) {
             if ($priority < 1 || $priority > 6) $alerts[] = ['type'=>'danger','message'=>'Priority must be between 1 and 6.'];
             if ($status === '') $alerts[] = ['type'=>'danger','message'=>'Please select a valid status.'];
             if (!$alerts) {
-                $stmt = $pdo->prepare("UPDATE dev_tasks SET priority=:priority,next_action_by=:next_action_by,next_action_group=:next_action_group,status=:status,closed_by=:closed_by,closed_at=:closed_at,updated_by=:updated_by WHERE id=:id");
+                $stmt = $pdo->prepare("UPDATE dev_tasks SET priority=:priority,next_action_by=:next_action_by,next_action_group=:next_action_group,status=:status,closed_by=:closed_by,closed_at=:closed_at,updated_by=:updated_by WHERE id=:id AND status<>'archived'");
                 $stmt->execute([
                     ':priority'=>$priority,
                     ':next_action_by'=>$allocation['user_id'],
@@ -84,15 +101,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$removeTaskImageHandled) {
         } elseif ($action === 'status' && $taskId > 0) {
             $requestedStatus = (string)($_POST['status'] ?? 'open');
             $status = in_array($requestedStatus, ['open','completed','future','closed','on_hold'], true) ? $requestedStatus : 'open';
-            $stmt=$pdo->prepare("UPDATE dev_tasks SET status=:status,closed_by=:by,closed_at=:at,updated_by=:updated_by WHERE id=:id");
+            $stmt=$pdo->prepare("UPDATE dev_tasks SET status=:status,closed_by=:by,closed_at=:at,updated_by=:updated_by WHERE id=:id AND status<>'archived'");
             $stmt->execute([':status'=>$status, ':by'=>$status==='closed'?(int)$currentUser['id']:null, ':at'=>$status==='closed'?date('Y-m-d H:i:s'):null, ':updated_by'=>(int)$currentUser['id'], ':id'=>$taskId]);
             $_SESSION['flash_success']=$status==='closed'?'Task closed.':($status==='completed'?'Task marked completed and ready for review.':($status==='future'?'Task moved to Future.':($status==='on_hold'?'Task placed On Hold.':'Task reopened.'))); header('Location: dev_task.php?id='.$taskId); exit;
         } elseif ($action === 'priority' && $taskId > 0) {
             $priority=(int)($_POST['priority']??3);
-            if ($priority >= 1 && $priority <= 6) { $pdo->prepare('UPDATE dev_tasks SET priority=:p,updated_by=:user WHERE id=:id')->execute([':p'=>$priority, ':user'=>(int)$currentUser['id'], ':id'=>$taskId]); $_SESSION['flash_success']='Priority updated.'; header('Location: dev_task.php?id='.$taskId); exit; }
+            if ($priority >= 1 && $priority <= 6) { $pdo->prepare("UPDATE dev_tasks SET priority=:p,updated_by=:user WHERE id=:id AND status<>'archived'")->execute([':p'=>$priority, ':user'=>(int)$currentUser['id'], ':id'=>$taskId]); $_SESSION['flash_success']='Priority updated.'; header('Location: dev_task.php?id='.$taskId); exit; }
         } elseif ($action === 'assignee' && $taskId > 0) {
             $allocation = devTaskAllocation($pdo, $_POST['next_action_by'] ?? 0, $alerts);
-            if (!$alerts) { $pdo->prepare('UPDATE dev_tasks SET next_action_by=:user,next_action_group=:group_name,updated_by=:updated_by WHERE id=:id')->execute([':user'=>$allocation['user_id'], ':group_name'=>$allocation['group'], ':updated_by'=>(int)$currentUser['id'], ':id'=>$taskId]); $_SESSION['flash_success']='Next action updated.'; header('Location: dev_task.php?id='.$taskId); exit; }
+            if (!$alerts) { $pdo->prepare("UPDATE dev_tasks SET next_action_by=:user,next_action_group=:group_name,updated_by=:updated_by WHERE id=:id AND status<>'archived'")->execute([':user'=>$allocation['user_id'], ':group_name'=>$allocation['group'], ':updated_by'=>(int)$currentUser['id'], ':id'=>$taskId]); $_SESSION['flash_success']='Next action updated.'; header('Location: dev_task.php?id='.$taskId); exit; }
         }
     }
 }
@@ -137,8 +154,28 @@ admin_layout_start($task ? 'Dev Task #'.$taskId : 'New Dev Task', 'dev_tasks');
 <form method="post" class="d-flex flex-wrap gap-2 align-items-end"><input type="hidden" name="csrf" value="<?php echo h($csrf); ?>"><input type="hidden" name="task_id" value="<?php echo $taskId; ?>">
 <div><label class="form-label small mb-1" for="task-priority">Priority</label><select class="form-select form-select-sm" id="task-priority" name="priority"><?php for($p=1;$p<=6;$p++): ?><option value="<?php echo $p; ?>" <?php echo (int)$task['priority']===$p?'selected':''; ?>><?php echo $p; ?> — <?php echo ['','Urgent','High','Normal','Low','When possible','N/A-Done'][$p]; ?></option><?php endfor; ?></select></div>
 <div><label class="form-label small mb-1" for="task-assignee">Next action by</label><select class="form-select form-select-sm" id="task-assignee" name="next_action_by"><option value="">Unassigned</option><option value="group:testers" <?php echo ($task['next_action_group']??'')==='test_group'?'selected':''; ?>>Test Group</option><?php foreach($assignableUsers as $assignableUser): ?><option value="<?php echo (int)$assignableUser['id']; ?>" <?php echo (($task['next_action_group']??'')!=='test_group' && (int)($task['next_action_by']??0)===(int)$assignableUser['id'])?'selected':''; ?>><?php echo h(devTaskAuthorName($assignableUser)); ?></option><?php endforeach; ?></select></div>
-<div><label class="form-label small mb-1" for="task-status">Status</label><select class="form-select form-select-sm" id="task-status" name="status"><option value="open" <?php echo $task['status']==='open'?'selected':''; ?>>Open</option><option value="completed" <?php echo $task['status']==='completed'?'selected':''; ?>>Completed — ready for review</option><option value="on_hold" <?php echo $task['status']==='on_hold'?'selected':''; ?>>On Hold</option><option value="future" <?php echo $task['status']==='future'?'selected':''; ?>>Future</option><option value="closed" <?php echo $task['status']==='closed'?'selected':''; ?>>Closed</option></select></div>
-<button class="btn btn-sm btn-success" type="submit" name="action" value="save_task">Update Task</button><button class="btn btn-sm btn-outline-secondary" type="submit" name="action" value="close_task">Close Task</button></form></div></div>
+<div><label class="form-label small mb-1" for="task-status">Status</label><select class="form-select form-select-sm" id="task-status" name="status"><option value="open" <?php echo $task['status']==='open'?'selected':''; ?>>Open</option><option value="completed" <?php echo $task['status']==='completed'?'selected':''; ?>>Completed — ready for review</option><option value="on_hold" <?php echo $task['status']==='on_hold'?'selected':''; ?>>On Hold</option><option value="future" <?php echo $task['status']==='future'?'selected':''; ?>>Future</option><option value="closed" <?php echo $task['status']==='closed'?'selected':''; ?>>Closed</option><?php if (devTaskCanManageArchives($currentUser)): ?><option value="archived">Archived</option><?php endif; ?></select></div>
+<button id="update-dev-task" class="btn btn-sm btn-success" type="submit" name="action" value="save_task">Update Task</button><button class="btn btn-sm btn-outline-secondary" type="submit" name="action" value="close_task">Close Task</button></form></div></div>
+<script>
+(() => {
+    const status = document.getElementById('task-status');
+    const update = document.getElementById('update-dev-task');
+    function syncArchiveConfirmation() {
+        if (status.value === 'archived') {
+            update.dataset.confirmTitle = 'Archive task?';
+            update.dataset.confirmMessage = 'Move this task to Archives? Its conversation and screenshots will be kept.';
+            update.dataset.confirmButton = 'Archive Task';
+            update.dataset.confirmStyle = 'primary';
+        } else {
+            for (const key of ['confirmTitle','confirmMessage','confirmButton','confirmStyle','confirmRequireText']) delete update.dataset[key];
+            const confirmation = update.form.elements.namedItem('delete_confirmation');
+            if (confirmation) confirmation.value = '';
+        }
+    }
+    status.addEventListener('change', syncArchiveConfirmation);
+    syncArchiveConfirmation();
+})();
+</script>
 <div id="conversation">
 <div class="row g-3 mb-3 align-items-start">
 <div class="col-md-8">

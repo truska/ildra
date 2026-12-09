@@ -24,7 +24,7 @@ $_SESSION[$listStateKey] = $listState;
 $requestedStatus = (string)($_GET['status'] ?? 'default');
 $filter = in_array($requestedStatus, ['default','open','completed','future','closed','on_hold','all'], true) ? $requestedStatus : 'default';
 $params = [];
-$where = '';
+$where = "WHERE t.status<>'archived'";
 if ($filter === 'default') {
     $where = "WHERE t.status IN ('open','completed','on_hold')";
 } elseif ($filter !== 'all') {
@@ -93,7 +93,7 @@ admin_layout_start('Dev Tasks', 'dev_tasks');
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div><div class="small text-muted">Tester questions, faults and suggestions</div><h5 class="mb-0">Dev Tasks</h5></div>
-    <a class="btn btn-success" href="dev_task.php"><i class="fa-solid fa-plus me-1"></i> New Task</a>
+    <div class="d-flex gap-2"><?php if (devTaskCanManageArchives($currentUser)): ?><a class="btn btn-outline-secondary" href="archives.php?tab=dev_tasks">Archived Tasks</a><?php endif; ?><a class="btn btn-success" href="dev_task.php"><i class="fa-solid fa-plus me-1"></i> New Task</a></div>
 </div>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div class="d-flex flex-wrap gap-2">
