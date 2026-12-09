@@ -10,7 +10,7 @@ function launchCleanupPlan(PDO $pdo): array
 {
     $tables=launchCleanupTables($pdo);
     // Operational history only. Product definitions, events, content and settings are preserved.
-    $clear=['legacy_balance_verifications','legacy_balances','legacy_balance_imports','coupon_redemptions','coupon_audit',
+    $clear=['basket_checkout_mail','basket_checkouts','legacy_balance_verifications','legacy_balances','legacy_balance_imports','coupon_redemptions','coupon_audit',
         'ride_results','booking_items','bookings','membership_purchases','horse_logbook_purchases',
         'external_recognition_applications','award_applications','misc_payment_requests','finance_transactions',
         'user_credits','loyalty_cards','stripe_customers','email_delivery_events','email_delivery_transport','email_log',

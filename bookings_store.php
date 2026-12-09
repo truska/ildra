@@ -281,7 +281,7 @@ function load_all_bookings(?PDO $pdo = null, bool $seedFromSession = true, array
 function append_booking_record(array $booking, array &$alerts = [], ?PDO $pdo = null, bool $seedFromSession = true): bool
 {
     $pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
-    if (!$pdo || !ensure_bookings_tables($pdo, $alerts)) {
+    if (!$pdo || (!$pdo->inTransaction() && !ensure_bookings_tables($pdo, $alerts))) {
         $alerts[] = ['type' => 'danger', 'message' => 'Database unavailable for bookings.'];
         return false;
     }

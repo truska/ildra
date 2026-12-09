@@ -67,3 +67,13 @@ Saved addresses cause no lookup; typing requests free suggestions and selecting
 one resolves the address, reusing recent results where available.
 The supplied key passed the provider’s free BR8 7RE test (41 addresses).
 See [IDEAL_POSTCODES.md](IDEAL_POSTCODES.md) for configuration and checks.
+
+
+## Stripe durable basket fulfilment — 9 December 2026
+
+Reviewed https://docs.stripe.com/checkout/fulfillment.md?ui=full-page for shared
+webhook/return fulfilment, server retrieval, paid-state verification and concurrent
+retries. No SDK or runtime dependency added. Existing card-only Checkout and
+signature verification remain. Durable snapshots and an atomic writer replace
+session-only basket completion; see DURABLE_CHECKOUT.md. Isolated Stripe/mail
+mocks exercise concurrency and failures; no real provider calls or emails.

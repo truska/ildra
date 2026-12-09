@@ -101,15 +101,8 @@ unset($_SESSION['flash_alerts'], $_SESSION['flash_success']);
 // HTTP and CLI use the same private installation configuration.
 require_once __DIR__ . '/app_config.php';
 $config = loadAppConfig();
-// Optional: load private stripe overrides if present (not committed to git).
-foreach ([__DIR__ . '/../private/stripe.php', __DIR__ . '/private/stripe.php'] as $stripePath) {
-    if (file_exists($stripePath)) {
-        $stripeConfig = require $stripePath;
-        if (is_array($stripeConfig)) {
-            $config['stripe'] = array_merge($config['stripe'] ?? [], $stripeConfig);
-        }
-    }
-}
+require_once __DIR__ . '/stripe.php';
+$config = stripe_private_overrides($config);
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
@@ -134,6 +127,7 @@ require_once __DIR__ . '/email.php';
 require_once __DIR__ . '/email_campaigns.php';
 require_once __DIR__ . '/external_recognition.php';
 require_once __DIR__ . '/stripe.php';
+require_once __DIR__ . '/checkout_fulfilment.php';
 
 // Browser-originated writes require a session token before page handlers run.
 // Stripe signs its webhook payloads independently, so it must not use a browser

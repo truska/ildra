@@ -11,6 +11,19 @@ require_once __DIR__.'/postcodes.php';
  *  - currency (e.g. 'gbp')
  */
 
+/** Website, signed callbacks and CLI receipt processing use the same private overrides. */
+function stripe_private_overrides(array $config): array
+{
+    foreach ([__DIR__.'/../private/stripe.php', __DIR__.'/private/stripe.php'] as $path) {
+        if (is_file($path)) {
+            $override = require $path;
+            if (!is_array($override)) throw new RuntimeException('Invalid private Stripe configuration.');
+            $config['stripe'] = array_merge($config['stripe'] ?? [], $override);
+        }
+    }
+    return $config;
+}
+
 function stripe_config(array $config): array
 {
     $stripe = $config['stripe'] ?? [];

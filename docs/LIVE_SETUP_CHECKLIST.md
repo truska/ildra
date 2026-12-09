@@ -53,14 +53,13 @@ import are complete; imported-data inspection is pending. Staging is unchanged.
 
 ## Stripe readiness and domain cutover — findings from 7 December 2026
 
-- [ ] **Fix normal basket payment fulfilment before opening live payments.**
-  The inspected development `stripe_misc_webhook.php` only completes
-  miscellaneous Payment Requests. Normal basket bookings still depend on the
-  customer returning to `checkout_complete.php` with their pending checkout in
-  the PHP session. Add durable, idempotent webhook completion for basket orders;
-  verify a paid order is recorded once even if the browser closes, the session
-  is lost, or webhook and browser return arrive together. Make/test/commit the
-  reusable fix on development, then deploy the approved source to staging.
+- [ ] **Deploy and verify durable basket payment fulfilment before live testing.**
+  Development implementation and isolated tests are documented in
+  [DURABLE_CHECKOUT.md](DURABLE_CHECKOUT.md). Apply its additive migration and
+  deploy the approved source together while purchasing stays paused. Both signed
+  webhook and browser return use the saved immutable checkout and atomic,
+  idempotent completion. Live review and David's explicitly approved controlled
+  purchase are still pending. Endpoint/secret preparation alone is not acceptance.
 - [ ] Agree whether to enable live payments at `ildra.witecanvas.com` a day or so
   before the final-domain launch. If chosen, that installation/database becomes
   the production transaction store immediately and must carry through cutover.

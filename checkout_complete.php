@@ -26,196 +26,25 @@ $canViewAdmin = roleCanAccessAdmin((string)($currentUser['role'] ?? ''));
 $basketCount = count($_SESSION['basket'] ?? []);
 $navItemEventsUrl = $basePath . '/events';
 
-if (!$order && $sessionId !== '' && $pendingCheckout && ($pendingCheckout['session_id'] ?? '') === $sessionId && $stripeEnabled) {
-    $resp = stripe_retrieve_checkout_session($stripeConfig, $sessionId);
-    if (($resp['ok'] ?? false) && isset($resp['data']) && is_array($resp['data'])) {
-        $sessionData = $resp['data'];
-        $paymentStatus = strtolower((string)($sessionData['payment_status'] ?? ''));
-        if ($paymentStatus === 'paid' || strtolower((string)($sessionData['status'] ?? '')) === 'complete') {
-            $bookingRef = (string)($pendingCheckout['booking_ref'] ?? '');
-            $contactName = (string)($pendingCheckout['contact_name'] ?? '');
-            $contactEmail = (string)($pendingCheckout['contact_email'] ?? '');
-            $contactPhone = (string)($pendingCheckout['contact_phone'] ?? '');
-            $basket = $pendingCheckout['basket'] ?? [];
-            $totalAmount = (float)($pendingCheckout['total'] ?? 0);
-            $couponCode = (string)($pendingCheckout['coupon_code'] ?? '');
-            $paymentDue = (float)($pendingCheckout['payment_due'] ?? 0);
-            $userBalance = (float)($pendingCheckout['user_balance'] ?? 0);
-            $stripeAmount = ((int)($sessionData['amount_total'] ?? 0)) / 100;
-            $paymentAmountVerified = abs($stripeAmount - $paymentDue) < 0.01;
-            if (!$paymentAmountVerified) {
-                $alerts[] = ['type'=>'danger','message'=>'The Stripe payment amount does not match this checkout. The booking has not been completed; please contact an administrator.'];
-            }
-            $paymentIntentId = (string)($sessionData['payment_intent'] ?? '');
-            $stripeChargeId = '';
-            $stripeFee = null;
-            $stripeNet = null;
-            if ($paymentIntentId !== '') {
-                $piResp = stripe_retrieve_payment_intent($stripeConfig, $paymentIntentId, ['latest_charge.balance_transaction']);
-                if (($piResp['ok'] ?? false) && isset($piResp['data']) && is_array($piResp['data'])) {
-                    $pi = $piResp['data'];
-                    $stripeChargeId = (string)($pi['latest_charge'] ?? '');
-                    if (is_array($pi['latest_charge'] ?? null)) {
-                        $stripeChargeId = (string)($pi['latest_charge']['id'] ?? $stripeChargeId);
-                        $balTx = $pi['latest_charge']['balance_transaction'] ?? null;
-                        if (is_array($balTx)) {
-                            $stripeFee = isset($balTx['fee']) ? ((int)$balTx['fee']) / 100 : null;
-                            $stripeNet = isset($balTx['net']) ? ((int)$balTx['net']) / 100 : null;
-                        }
-                    }
-                }
-            }
-            if ($bookingRef !== '') {
-                $existing = find_booking_by_id($bookingRef, $pdo, $alerts);
-                if ($existing) {
-                    $order = $existing;
-                    $_SESSION['basket'] = [];
-                    unset($_SESSION['basket_last_added']);
-                    saveBasketForSession($pdo, session_id(), [], $currentUser['id'] ?? null, null);
-                    $basketCount = 0;
-                    unset($_SESSION['pending_checkout']);
-                }
-            }
-            if (!$order && $paymentAmountVerified) {
-                $order = [
-                    'booking_ref' => $bookingRef !== '' ? $bookingRef : 'BK-' . strtoupper(bin2hex(random_bytes(4))),
-                    'user_id' => (int)($currentUser['id'] ?? 0) ?: null,
-                    'contact_name' => $contactName,
-                    'contact_email' => $contactEmail,
-                    'contact_phone' => $contactPhone,
-                    'items' => $basket,
-                    'total' => $totalAmount,
-                    'payment_breakdown' => ['items_total'=>(float)($pendingCheckout['items_total'] ?? $totalAmount),'coupon_discount'=>(float)($pendingCheckout['coupon_discount'] ?? 0),'account_credit'=>(float)($pendingCheckout['credit_to_use'] ?? 0),'account_debit'=>max(0.0,-$userBalance),'card_payment'=>$paymentDue],
-                    'created_at' => date('Y-m-d H:i:s'),
-                ];
-                append_booking_record($order, $alerts, $pdo);
-                if (!$alerts && $couponCode !== '') {
-                    $redeemedCoupon = coupon_redeem($pdo, $couponCode, $basket, (int)($currentUser['id'] ?? 0), (string)$order['booking_ref'], $alerts);
-                    if ($redeemedCoupon && $redeemedCoupon['applied'] > 0) {
-                        $couponFinanceAlerts=[];
-                        record_finance_transaction($pdo, ['user_id'=>(int)($currentUser['id']??0),'type'=>'coupon_discount','amount'=>$redeemedCoupon['applied'],'affects_credit'=>false,'reference'=>$order['booking_ref'],'notes'=>'Coupon discount — '.$redeemedCoupon['coupon']['code'],'metadata'=>['coupon_id'=>$redeemedCoupon['coupon']['id'],'coupon_code'=>$redeemedCoupon['coupon']['code']]], $couponFinanceAlerts);
-                    }
-                    if ($redeemedCoupon && $redeemedCoupon['credit'] > 0) {
-                        $couponFinanceAlerts=[];
-                        record_finance_transaction($pdo, ['user_id'=>(int)($currentUser['id']??0),'type'=>'coupon_partial_credit','amount'=>$redeemedCoupon['credit'],'reference'=>$order['booking_ref'],'notes'=>'Partial coupon balance — '.$redeemedCoupon['coupon']['code'],'metadata'=>['coupon_id'=>$redeemedCoupon['coupon']['id']]], $couponFinanceAlerts);
-                    }
-                }
-                if (!$alerts && $currentUser) {
-                    foreach ($basket as $basketItem) {
-                        $bookingType = $basketItem['booking_type'] ?? '';
-                        if ($bookingType === 'membership') {
-                            $typeId = (int)($basketItem['membership_type_id'] ?? 0);
-                            if ($typeId <= 0) {
-                                continue;
-                            }
-                            $memberId = (int)($basketItem['member_id'] ?? 0);
-                            if ($memberId <= 0) {
-                                $alerts[] = ['type' => 'danger', 'message' => 'Membership is missing a member. Please remove it from your basket and add it again.'];
-                                break;
-                            }
-                            $membershipType = fetchMembershipTypeById($pdo, $typeId);
-                            if (!$membershipType) {
-                                continue;
-                            }
-                            saveMembershipPurchase($pdo, [
-                                'purchased_by_user_id' => (int)($currentUser['id'] ?? 0),
-                                'member_id' => $memberId,
-                                'membership_type_id' => $typeId,
-                                'membership_year' => (int)($basketItem['membership_year'] ?? $membershipType['membership_year'] ?? 0),
-                                'amount' => $basketItem['price'] ?? '0',
-                                'status' => 'active',
-                            ], $alerts);
-                        } elseif ($bookingType === 'horse_logbook') {
-                            $typeId = (int)($basketItem['logbook_type_id'] ?? 0);
-                            $horseId = (int)($basketItem['horse_id'] ?? 0);
-                            $year = (int)($basketItem['logbook_year'] ?? 0);
-                            if ($typeId <= 0 || $horseId <= 0 || $year <= 0) {
-                                continue;
-                            }
-                            $logbookType = fetchHorseLogbookTypeById($pdo, $typeId);
-                            if (!$logbookType) {
-                                continue;
-                            }
-                            saveHorseLogbookPurchase($pdo, [
-                                'purchased_by_user_id' => (int)($currentUser['id'] ?? 0),
-                                'horse_id' => $horseId,
-                                'logbook_type_id' => $typeId,
-                                'valid_year' => $year,
-                                'amount' => $basketItem['price'] ?? '0',
-                                'status' => 'active',
-                            ], $alerts);
-                        }
-                    }
-                }
-                $financeAlerts = [];
-                if ($paymentDue > 0) {
-                    record_finance_transaction($pdo, [
-                        'user_id' => $currentUser['id'] ?? null,
-                        'type' => 'payment_stripe',
-                        'amount' => $paymentDue,
-                        'reference' => $order['booking_ref'],
-                        'notes' => 'Stripe payment',
-                        'metadata' => [
-                            'contact_email' => $contactEmail,
-                            'contact_name' => $contactName,
-                        'items' => count($basket),
-                        'stripe_session_id' => $sessionId,
-                        'stripe_payment_intent' => $paymentIntentId,
-                        'stripe_charge_id' => $stripeChargeId,
-                        'stripe_fee' => $stripeFee,
-                        'stripe_net' => $stripeNet,
-                        'event_ids' => isset($sessionData['metadata']['event_ids']) ? $sessionData['metadata']['event_ids'] : '',
-                        'membership_years' => isset($sessionData['metadata']['membership_years']) ? $sessionData['metadata']['membership_years'] : '',
-                    ],
-                ], $financeAlerts);
-            }
-            record_finance_transaction($pdo, [
-                'user_id' => $currentUser['id'] ?? null,
-                    'type' => 'checkout',
-                    'amount' => -1 * $totalAmount,
-                    'reference' => $order['booking_ref'],
-                    'notes' => $paymentDue > 0 ? 'Checkout completed (Stripe + credit)' : 'Checkout completed (credits)',
-                    'metadata' => [
-                        'contact_email' => $contactEmail,
-                        'contact_name' => $contactName,
-                        'items' => count($basket),
-                        'payment_method' => $paymentDue > 0 ? 'stripe' : 'account_credit',
-                        'payment_due' => $paymentDue,
-                        'credit_before' => $userBalance,
-                        'stripe_session_id' => $sessionId,
-                        'stripe_payment_intent' => $paymentIntentId,
-                        'stripe_charge_id' => $stripeChargeId,
-                        'stripe_fee' => $stripeFee,
-                        'stripe_net' => $stripeNet,
-                        'event_ids' => isset($sessionData['metadata']['event_ids']) ? $sessionData['metadata']['event_ids'] : '',
-                        'membership_years' => isset($sessionData['metadata']['membership_years']) ? $sessionData['metadata']['membership_years'] : '',
-                    ],
-                ], $financeAlerts);
-                // Booking confirmation email (never blocks checkout; failures are logged).
-                $emailSettings = getEmailSettings($pdo);
-                $emailPayload = render_booking_confirmation_email($order, $siteSettings, $emailSettings);
-                send_logged_email(
-                    $pdo,
-                    $contactEmail,
-                    (string)($emailPayload['subject'] ?? ('Purchase Confirmation ' . (string)($order['booking_ref'] ?? ''))),
-                    (string)($emailPayload['html'] ?? ''),
-                    (string)($emailPayload['text'] ?? ''),
-                    [
-                        'type' => 'booking_confirmation',
-                        'booking_ref' => (string)($order['booking_ref'] ?? ''),
-                        'user_id' => (int)($currentUser['id'] ?? 0),
-                        'source' => 'stripe_checkout_complete',
-                    ]
-                );
-                send_late_entry_alerts($pdo, $order, $siteSettings, $emailSettings);
+if (!$order && $sessionId !== '' && $stripeEnabled) {
+    try {
+        $completed = basketCheckoutFulfil($pdo, $stripeConfig, $sessionId);
+        $order = $completed['order'];
+        try { basketCheckoutDispatch($pdo, $completed['id']); }
+        catch (Throwable $e) { error_log('Basket receipt dispatch requires review: '.$completed['id']); }
+        // Clear only the original purchaser's unchanged basket. Fulfilment itself needs no login/session.
+        if ((int)($currentUser['id'] ?? 0) === (int)$order['user_id']
+            && ($pendingCheckout['session_id'] ?? '') === $sessionId) {
+            if (hash_equals((string)($pendingCheckout['basket_sha'] ?? ''), hash('sha256',json_encode($_SESSION['basket'] ?? [],JSON_THROW_ON_ERROR)))) {
                 $_SESSION['basket'] = [];
-                unset($_SESSION['basket_coupon_code']);
-                unset($_SESSION['basket_last_added']);
-                saveBasketForSession($pdo, session_id(), [], $currentUser['id'] ?? null, null);
+                unset($_SESSION['basket_coupon_code'],$_SESSION['basket_last_added']);
                 $basketCount = 0;
-                unset($_SESSION['pending_checkout']);
             }
+            unset($_SESSION['pending_checkout']);
         }
+    } catch (Throwable $e) {
+        error_log('Basket payment completion requires review: '.get_class($e));
+        $alerts[] = ['type'=>'danger','message'=>'We could not confirm this checkout yet. Please retry, or contact us with your Stripe payment reference. Do not pay again.'];
     }
 }
 

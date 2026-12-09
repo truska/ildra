@@ -132,7 +132,6 @@ foreach ($basket as $item) {
 }
 $contactPhonePrefill = trim((string)($_POST['contact_phone'] ?? $defaultContactPhone));
 $showCreditScreen = false;
-$showPaymentScreen = false;
 $pendingPaymentData = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'confirm_checkout') {
@@ -182,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'confi
     $creditToUse = $useCredit ? round(min(max(0.0, $userBalance), max(0.0, $totalAmount)), 2) : 0.0;
     $paymentDue = round(max(0.0, $totalAmount - $creditToUse), 2);
     $needsCreditConfirmation = $creditToUse > 0 && (($_POST['confirm_credit'] ?? '') !== '1');
-    $needsSimulatedPayment = !$stripeEnabled && $paymentDue > 0 && $totalAmount > 0 && (($_POST['confirm_payment'] ?? '') !== '1');
+    if (!$stripeEnabled && $paymentDue > 0) $alerts[] = ['type'=>'danger','message'=>'Card payments are currently unavailable. Your basket has been kept.'];
 
     if (!$alerts && $needsCreditConfirmation) {
         $showCreditScreen = true;
@@ -316,173 +315,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'confi
                 $params['customer'] = $stripeCustomerId;
                 $params['customer_update[address]'] = 'auto';
             }
-            $resp = stripe_create_checkout_session($stripeConfig, $params);
-            if (!($resp['ok'] ?? false)) {
-                $alerts[] = ['type' => 'danger', 'message' => 'Could not start payment. ' . ($resp['error'] ?? 'Please try again.')];
-            } else {
-                $sessionData = $resp['data'] ?? [];
-                $_SESSION['pending_checkout'] = [
-                    'booking_ref' => $bookingRef,
-                    'contact_name' => $contactName,
-                    'contact_email' => $contactEmail,
-                    'contact_phone' => $contactPhone,
-                    'basket' => $basket,
-                    'total' => $totalAmount,
-                    'items_total' => $basketTotalBeforeCoupon,
-                    'coupon_code' => $couponCode,
-                    'coupon_discount' => $couponDiscount,
-                    'payment_due' => $paymentDue,
-                    'credit_to_use' => $creditToUse,
-                    'use_credit' => $useCredit,
-                    'user_balance' => $userBalance,
-                    'session_id' => $sessionData['id'] ?? '',
-                    'created_at' => time(),
-                ];
-                header('Location: ' . (string)($sessionData['url'] ?? $cancelUrl));
-                exit;
+            try {
+                $started = basketCheckoutStart($pdo, $stripeConfig, [
+                    'booking_ref'=>$bookingRef, 'user_id'=>(int)$userId,
+                    'contact_name'=>$contactName, 'contact_email'=>$contactEmail, 'contact_phone'=>$contactPhone,
+                    'basket'=>$basket, 'total'=>$totalAmount, 'coupon_code'=>$couponCode,
+                    'coupon_discount'=>$couponDiscount, 'payment_due'=>$paymentDue, 'credit_to_use'=>$creditToUse,
+                ], $params);
+                // Browser convenience only; fulfilment uses the durable snapshot even if this session disappears.
+                $_SESSION['pending_checkout'] = ['checkout_id'=>$started['checkout_id'], 'session_id'=>$started['session']['id'], 'basket_sha'=>hash('sha256',json_encode($basket,JSON_THROW_ON_ERROR))];
+                header('Location: '.(string)$started['session']['url']); exit;
+            } catch (Throwable $e) {
+                error_log('Basket payment preparation failed: '.get_class($e));
+                $alerts[] = ['type'=>'danger','message'=>$e instanceof PDOException ? 'Payment could not be prepared. Please contact us before retrying.' : $e->getMessage()];
             }
         }
-    } elseif (!$alerts && $needsSimulatedPayment) {
-        $showPaymentScreen = true;
-        $pendingPaymentData = [
-            'contact_name' => $contactName,
-            'contact_email' => $contactEmail,
-            'contact_phone' => $contactPhone,
-            'use_credit' => $useCredit,
-        ];
     } elseif (!$alerts) {
-        $order = [
-            'booking_ref' => $bookingRef,
-            'user_id' => $userId ? (int)$userId : null,
-            'contact_name' => $contactName,
-            'contact_email' => $contactEmail,
-            'contact_phone' => $contactPhone,
-            'items' => $basket,
-            'total' => $totalAmount,
-            'payment_breakdown' => ['items_total'=>$basketTotalBeforeCoupon,'coupon_discount'=>$couponDiscount,'account_credit'=>$creditToUse,'account_debit'=>max(0.0,-$userBalance),'card_payment'=>$paymentDue],
-            'created_at' => date('Y-m-d H:i:s'),
-        ];
-        append_booking_record($order, $alerts, $pdo);
-        if (!$alerts && $couponCode !== '') {
-            $redeemedCoupon = coupon_redeem($pdo, $couponCode, $basket, (int)$userId, (string)$order['booking_ref'], $alerts);
-            if ($redeemedCoupon && $redeemedCoupon['applied'] > 0) {
-                $couponFinanceAlerts=[];
-                record_finance_transaction($pdo, ['user_id'=>(int)$userId,'type'=>'coupon_discount','amount'=>$redeemedCoupon['applied'],'affects_credit'=>false,'reference'=>$order['booking_ref'],'notes'=>'Coupon discount — '.$redeemedCoupon['coupon']['code'],'metadata'=>['coupon_id'=>$redeemedCoupon['coupon']['id'],'coupon_code'=>$redeemedCoupon['coupon']['code']]], $couponFinanceAlerts);
-            }
-            if ($redeemedCoupon && $redeemedCoupon['credit'] > 0) {
-                $couponFinanceAlerts=[];
-                record_finance_transaction($pdo, ['user_id'=>(int)$userId,'type'=>'coupon_partial_credit','amount'=>$redeemedCoupon['credit'],'reference'=>$order['booking_ref'],'notes'=>'Partial coupon balance — '.$redeemedCoupon['coupon']['code'],'metadata'=>['coupon_id'=>$redeemedCoupon['coupon']['id']]], $couponFinanceAlerts);
-            }
+        try {
+            $completed=basketCheckoutCredit($pdo,$stripeConfig,[
+                'booking_ref'=>$bookingRef,'user_id'=>(int)$userId,
+                'contact_name'=>$contactName,'contact_email'=>$contactEmail,'contact_phone'=>$contactPhone,
+                'basket'=>$basket,'total'=>$totalAmount,'coupon_code'=>$couponCode,
+                'coupon_discount'=>$couponDiscount,'payment_due'=>0,'credit_to_use'=>$creditToUse,
+            ]);
+            try { basketCheckoutDispatch($pdo,$completed['id']); }
+            catch (Throwable $e) { error_log('Basket receipt dispatch requires review: '.$completed['id']); }
+            $_SESSION['basket']=[];
+            unset($_SESSION['basket_coupon_code'],$_SESSION['basket_last_added']);
+            $_SESSION['flash_success']='Booking placed. You can review it any time.';
+            header('Location: '.$basePath.'/checkout/complete?id='.rawurlencode($completed['order']['booking_ref']));exit;
+        } catch (Throwable $e) {
+            error_log('Credit checkout failed: '.get_class($e));
+            $alerts[]=['type'=>'danger','message'=>'Checkout could not be completed. Your basket has been kept. Please review it or contact us.'];
         }
-        // Membership and horse logbook purchases are tracked separately.
-        if (!$alerts && $userId) {
-            foreach ($basket as $basketItem) {
-                $bookingType = $basketItem['booking_type'] ?? '';
-                if ($bookingType === 'membership') {
-                    $typeId = (int)($basketItem['membership_type_id'] ?? 0);
-                    if ($typeId <= 0) {
-                        continue;
-                    }
-                    $memberId = (int)($basketItem['member_id'] ?? 0);
-                    if ($memberId <= 0) {
-                        $alerts[] = ['type' => 'danger', 'message' => 'Membership is missing a member. Please remove it from your basket and add it again.'];
-                        break;
-                    }
-                    $membershipType = fetchMembershipTypeById($pdo, $typeId);
-                    if (!$membershipType) {
-                        continue;
-                    }
-                    saveMembershipPurchase($pdo, [
-                        'purchased_by_user_id' => (int)$userId,
-                        'member_id' => $memberId,
-                        'membership_type_id' => $typeId,
-                        'membership_year' => (int)($basketItem['membership_year'] ?? membership_purchase_year(getSiteSettings($pdo))),
-                        'amount' => $basketItem['price'] ?? '0',
-                        'status' => 'active',
-                    ], $alerts);
-                } elseif ($bookingType === 'horse_logbook') {
-                    $typeId = (int)($basketItem['logbook_type_id'] ?? 0);
-                    $horseId = (int)($basketItem['horse_id'] ?? 0);
-                    $year = (int)($basketItem['logbook_year'] ?? 0);
-                    if ($typeId <= 0 || $horseId <= 0 || $year <= 0) {
-                        continue;
-                    }
-                    $logbookType = fetchHorseLogbookTypeById($pdo, $typeId);
-                    $purchasableLogbookType = fetchPurchasableHorseLogbookType($pdo, getSiteSettings($pdo));
-                    $requiredLogbookYear = horse_logbook_purchase_year(getSiteSettings($pdo));
-                    $horse = fetchHorseForUserById($pdo, (int)$userId, $horseId);
-                    if (!$logbookType || !$purchasableLogbookType || (int)$purchasableLogbookType['id'] !== $typeId || $year !== $requiredLogbookYear || !$horse || !empty($horse['is_linked'])) {
-                        $alerts[] = ['type' => 'danger', 'message' => 'A horse logbook in your basket is no longer available for the current renewal year. Please remove it and choose the available logbook again.'];
-                        break;
-                    }
-                    saveHorseLogbookPurchase($pdo, [
-                        'purchased_by_user_id' => (int)$userId,
-                        'horse_id' => $horseId,
-                        'logbook_type_id' => $typeId,
-                        'valid_year' => $year,
-                        'amount' => $logbookType['cost'] ?? '0',
-                        'status' => 'active',
-                    ], $alerts);
-                }
-            }
-        }
-        // Finance logging: if payment required, first record payment (credit), then checkout debit
-        $financeAlerts = [];
-        if ($paymentDue > 0) {
-            record_finance_transaction($pdo, [
-                'user_id' => $userId ?: null,
-                'type' => 'payment_simulated',
-                'amount' => $paymentDue,
-                'reference' => $order['booking_ref'],
-                'notes' => 'Simulated card payment before checkout',
-                'metadata' => [
-                    'contact_email' => $contactEmail,
-                    'contact_name' => $contactName,
-                    'items' => count($basket),
-                    'payment_method' => 'simulated_card',
-                ],
-            ], $financeAlerts);
-        }
-        record_finance_transaction($pdo, [
-            'user_id' => $userId ?: null,
-            'type' => 'checkout',
-            'amount' => -1 * $totalAmount,
-            'reference' => $order['booking_ref'],
-            'notes' => $paymentDue > 0 ? 'Checkout completed (simulated card + credit)' : 'Checkout completed (credits)',
-            'metadata' => [
-                'contact_email' => $contactEmail,
-                'contact_name' => $contactName,
-                'items' => count($basket),
-                'payment_method' => $paymentDue > 0 ? 'simulated_card' : 'account_credit',
-                'payment_due' => $paymentDue,
-                'credit_before' => $userBalance,
-            ],
-        ], $financeAlerts);
-
-        // Booking confirmation email (never blocks checkout; failures are logged).
-        $emailSettings = getEmailSettings($pdo);
-        $emailPayload = render_booking_confirmation_email($order, $siteSettings, $emailSettings);
-        send_logged_email(
-            $pdo,
-            $contactEmail,
-            (string)($emailPayload['subject'] ?? ('Purchase Confirmation ' . (string)($order['booking_ref'] ?? ''))),
-            (string)($emailPayload['html'] ?? ''),
-            (string)($emailPayload['text'] ?? ''),
-            [
-                'type' => 'booking_confirmation',
-                'booking_ref' => (string)($order['booking_ref'] ?? ''),
-                'user_id' => $userId ? (int)$userId : null,
-            ]
-        );
-        send_late_entry_alerts($pdo, $order, $siteSettings, $emailSettings);
-
-        $_SESSION['basket'] = [];
-        unset($_SESSION['basket_coupon_code']);
-        unset($_SESSION['basket_last_added']);
-        saveBasketForSession($pdo, session_id(), [], $userId ?: null, null);
-        $_SESSION['flash_success'] = 'Booking placed. You can review it any time.';
-        header('Location: ' . $basePath . '/checkout/complete?id=' . rawurlencode($order['booking_ref']));
-        exit;
     }
 }
 ?>
@@ -674,41 +539,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'confi
                                     <a class="btn btn-outline-secondary" href="<?php echo h($basePath); ?>/basket">Edit Basket</a>
                                     <button class="btn btn-success" type="submit"><span class="d-block">Pay <?php echo format_price((float)($pendingPaymentData['payment_due'] ?? 0)); ?></span><span class="d-block">by Card</span></button>
                                     <?php if ($stripeEnabled): ?><button class="btn btn-outline-secondary" type="submit" name="use_credit" value="0"><span class="d-block">Pay <?php echo format_price($totalAmount); ?></span><span class="d-block">Pay in Full</span></button><?php endif; ?>
-                                </div>
-                            </form>
-                        </div>
-                    <?php elseif ($showPaymentScreen): ?>
-                        <div class="card-soft p-4 payment-hold">
-                            <div class="d-flex justify-content-between align-items-start mb-2">
-                                <div>
-                                    <div class="fw-bold">Simulated payment (Stripe preview)</div>
-                                    <div class="text-muted small">No real charge. Confirm to complete checkout.</div>
-                                </div>
-                                <span class="pill-muted">Payment due: £<?php echo number_format($paymentDue, 2); ?></span>
-                            </div>
-                            <form method="POST" class="row g-3">
-                                <input type="hidden" name="action" value="confirm_checkout">
-                                <input type="hidden" name="confirm_credit" value="1">
-                                <input type="hidden" name="confirm_payment" value="1">
-                                <input type="hidden" name="use_credit" value="<?php echo !empty($pendingPaymentData['use_credit']) ? '1' : '0'; ?>">
-                                <input type="hidden" name="contact_name" value="<?php echo h($pendingPaymentData['contact_name'] ?? $contactNamePrefill); ?>">
-                                <input type="hidden" name="contact_email" value="<?php echo h($pendingPaymentData['contact_email'] ?? $contactEmailPrefill); ?>">
-                                <input type="hidden" name="contact_phone" value="<?php echo h($pendingPaymentData['contact_phone'] ?? $contactPhonePrefill); ?>">
-                                <div class="col-12">
-                                    <label class="form-label fw-semibold">Card number (simulated)</label>
-                                    <input type="text" class="form-control" placeholder="4242 4242 4242 4242">
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label fw-semibold">Expiry</label>
-                                    <input type="text" class="form-control" placeholder="12/34">
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label fw-semibold">CVC</label>
-                                    <input type="text" class="form-control" placeholder="123">
-                                </div>
-                                <div class="col-12 d-flex justify-content-between align-items-center">
-                                    <div class="text-muted small">Simulated payment only. No funds taken.</div>
-                                    <button class="btn btn-success">Confirm Payment</button>
                                 </div>
                             </form>
                         </div>

@@ -1434,3 +1434,17 @@ database tables and synthetic files only; `node scripts/tests/dev_task_archives.
 checks desktop/mobile archive confirmation and typed purge confirmation with submissions intercepted. Screenshot
 removal regressions also check archived-task protection. No real tasks are changed
 by these tests.
+
+
+## Durable basket checkout — 9 December 2026
+
+See DURABLE_CHECKOUT.md. New Stripe baskets persist immutable snapshots before
+provider session creation. Signed callbacks and browser returns share sessionless
+payment verification and one transaction for booking, annual entitlements and
+numbering, coupon, credit and finance. Credit-only baskets share the writer;
+unconfigured card payments fail closed. Receipts/late alerts use durable claims
+after commit. Schema helpers run before the transaction. Webhooks use a minimal
+session-free bootstrap and the same private config/Stripe overrides as the site.
+The additive migration is 2026-12-09-durable-basket-checkouts.sql. No real payments,
+emails or live operations were performed. Public purchasing stays paused pending
+live review and David's expressly authorised purchase.

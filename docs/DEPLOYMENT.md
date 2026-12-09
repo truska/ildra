@@ -502,3 +502,16 @@ filestore/images/dev-tasks/{original,lg,sm} and to create private temporary file
 permanent deletion stages attachments there before the database commit. Use a
 disposable fixture for archive/restore/purge acceptance, never an existing task.
 See WORKFLOW.md for retention, confirmation and interrupted-operation recovery.
+
+
+## Durable Stripe basket fulfilment — 9 December 2026
+
+Read [DURABLE_CHECKOUT.md](DURABLE_CHECKOUT.md) for the migration, paused rollout,
+webhook events, receipt queue and isolated tests. Apply the additive
+`migrations/2026-12-09-durable-basket-checkouts.sql` after a destination backup,
+then deploy all changed source together. `checkout_fulfilment.php` and other
+served PHP files must be readable (664). No upload directories are added.
+David confirmed purchasing is paused and there are no outstanding checkouts;
+no historical backfill is needed. No production changes or real payments/emails
+were performed during development. The live endpoint/keys/signing secret were
+prepared separately; this release does not alter them or unpause purchasing.
