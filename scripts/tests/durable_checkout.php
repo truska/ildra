@@ -76,10 +76,11 @@ $descriptionMember=['booking_type'=>'membership','member_id'=>900001,'membership
 $descriptionHorse=['booking_type'=>'horse_logbook','horse_id'=>900001,'logbook_type_id'=>$logbook,'logbook_year'=>$year,'price'=>10,'horse_name'=>'Starlight'];
 $descriptionEvent=['booking_type'=>'ride','price'=>5,'event_title'=>'Autumn Ride','metadata'=>['rider_name'=>'Jane Example','horse_name'=>'Starlight']];
 foreach ([
-    [[$descriptionMember],'Membership '.$year.': Jane Example (Adult Annual)'],
-    [[$descriptionHorse],'Logbook '.$year.': Starlight'],
+    [[$descriptionMember],'Membership '.$year],
+    [[$descriptionHorse],'Logbook '.$year],
     [[$descriptionEvent],'Event: Autumn Ride (Jane Example / Starlight)'],
-    [[$descriptionMember,$descriptionHorse,$descriptionEvent],'Membership '.$year.': Jane Example (Adult Annual); Logbook '.$year.': Starlight; Event: Autumn Ride (Jane Example / Starlight)'],
+    [[$descriptionEvent,$descriptionEvent],'Event: Autumn Ride (Jane Example / Starlight)'],
+    [[$descriptionMember,$descriptionHorse,$descriptionEvent],'Membership '.$year.'; Logbook '.$year.'; Event: Autumn Ride (Jane Example / Starlight)'],
 ] as [$caseItems,$expected]) {
     $caseData=durableData($caseItems);$case=durableStart($pdo,$stripe,$caseData,$api);
     durableCheck($case['session']['fixture_description']===$caseData['booking_ref'].' | '.$expected,'Mocked Stripe receives correct purchase description');

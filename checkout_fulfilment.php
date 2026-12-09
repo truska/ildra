@@ -333,15 +333,10 @@ function basketCheckoutDescription(array $snapshot): string
         $kind=$product['kind']??$item['booking_type']??'ride';
         if ($kind==='membership') {
             $year=$text($product['year']??null,$item['membership_year']??null,$meta['membership_year']??null);
-            $person=$text($item['member_name']??null,$meta['member_name']??null,$item['rider_name']??null,$meta['rider_name']??null);
-            $category=$text($item['membership_name']??null,$meta['membership_name']??null);
             $label='Membership'.($year!==''?' '.$year:'');
-            if ($person!=='') $label.=': '.$person.($category!==''?' ('.$category.')':'');
-            elseif ($category!=='') $label.=': '.$category;
         } elseif ($kind==='horse_logbook') {
             $year=$text($product['year']??null,$item['logbook_year']??null,$meta['logbook_year']??null);
-            $horse=$text($item['horse_name']??null,$meta['horse_name']??null);
-            $label='Logbook'.($year!==''?' '.$year:'').($horse!==''?': '.$horse:'');
+            $label='Logbook'.($year!==''?' '.$year:'');
         } else {
             $title=$text($item['event_title']??null,$meta['event_title']??null,'Event entry');
             $rider=$text($item['rider_name']??null,$meta['rider_name']??null);
@@ -351,7 +346,7 @@ function basketCheckoutDescription(array $snapshot): string
         }
         $details[]=$label;
     }
-    $description=$text($snapshot['booking_ref']??'').($details?' | '.implode('; ',$details):' | Purchase');
+    $description=$text($snapshot['booking_ref']??'').($details?' | '.implode('; ',array_unique($details)):' | Purchase');
     return mb_strlen($description,'UTF-8')>500 ? mb_substr($description,0,497,'UTF-8').'...' : $description;
 }
 

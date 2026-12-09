@@ -168,8 +168,10 @@ fixture retains `sk_test_` coverage.
 
 New basket Checkout Session requests populate payment_intent_data[description]
 from the already-saved immutable purchase snapshot. The booking reference comes
-first, followed by membership year/person/type, logbook year/horse or event title
-and saved rider/horse names. Mixed baskets retain their separate item summaries.
+first, followed by Membership/year, Logbook/year or Event: ride name (rider /
+horse). Membership/logbook names and types are omitted. Every ride retains its
+saved rider and horse names, including mixed baskets. Identical summary labels
+appear once; different rider/horse combinations remain separate.
 Missing names use available saved metadata or a product-only label; descriptions
 never depend on current browser basket contents or later catalogue/record edits.
 Whitespace/control characters are cleaned and descriptions are bounded to 500
