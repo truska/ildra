@@ -1448,3 +1448,20 @@ session-free bootstrap and the same private config/Stripe overrides as the site.
 The additive migration is 2026-12-09-durable-basket-checkouts.sql. No real payments,
 emails or live operations were performed. Public purchasing stays paused pending
 live review and David's expressly authorised purchase.
+
+
+## Production redirects and live Stripe collections — 9 December 2026
+
+See LAUNCH_REDIRECTS_AND_COLLECTIONS.md. Only production HTTP/www requests redirect
+to the canonical HTTPS/non-www origin, retaining path/query and POST method/body.
+Development and staging hostnames/ports stay local. Native TLS or a trusted
+server-configured HTTPS environment avoids loops; arbitrary forwarded headers do
+not bypass the rule. Signed callback URLs on canonical HTTPS do not redirect.
+
+Stripe Fulfilment now supports live/test sk_/rk_ keys with matching publishable
+keys across all groups. Page/action permissions, balance/fee/group limits,
+reservations, Stripe idempotency and uncertain recovery remain. Reservations and
+responses are mode-pinned; live transfers use explicit real-money confirmation.
+No credentials, purchasing setting or opening-debit checkout calculation changes.
+Deployment remains a backed-up live pull and read-only verification, with no real
+payout or payment used as a smoke test. See the linked release for isolated tests.

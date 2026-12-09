@@ -1,6 +1,6 @@
 <?php
 // Included by Stripe Fulfilment after its normal authentication/permission checks.
-if (!isset($monthlyReports, $canCreatePayout, $stripeIsTest)) { http_response_code(404); exit; }
+if (!isset($monthlyReports, $canCreatePayout, $stripeModeValid)) { http_response_code(404); exit; }
 $collectionScope ??= 'memberships_logbooks';
 $collectionTab ??= 'memberships';
 $collectionTitle ??= 'Memberships & Logbooks';
@@ -29,6 +29,8 @@ $monthLabel = static fn(string $month): string => $isEventCollection ? (string)(
         <tbody>
         <?php $visibleMonths = 0; foreach ($monthlyReports as $month => $report):
             if (!$includeCollectedMonths && $report['remaining'] === 0 && !$report['reserved'] && !$report['missing_fees'] && (string)$month !== $selectedMonth && !$report['reconciliation']) continue;
+            $modeError='';
+            if ($stripeModeValid) { try { finance_collection_assert_report_mode($report,$stripeLive); } catch (RuntimeException $e) { $modeError=$e->getMessage(); } }
             $visibleMonths++;
             $_SESSION['finance_collection_keys'][$collectionScope][$month] ??= bin2hex(random_bytes(16));
         ?>
@@ -38,7 +40,7 @@ $monthLabel = static fn(string $month): string => $isEventCollection ? (string)(
                 <td class="text-end text-nowrap <?php echo $column === 'remaining' && $report[$column] < 0 ? 'text-danger fw-semibold' : ''; ?>"><?php echo in_array($column, ['fees','net','remaining'], true) && $report['missing_fees'] ? 'Incomplete' : $money($report[$column]); ?><?php if ($column === 'remaining' && $report['reserved']): ?><div class="small text-muted"><?php echo $money($report['reserved']); ?> awaiting confirmation</div><?php endif; ?></td>
                 <?php endforeach; ?>
                 <td class="text-end text-nowrap"><a class="btn btn-sm btn-outline-success" href="stripe_fulfilment.php?tab=<?php echo h($collectionTab); ?>&amp;month=<?php echo h($month); ?>&amp;include_collected=<?php echo (int)$includeCollectedMonths; ?>#month-detail">View</a>
-                <?php if ($canCreatePayout): ?><button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#collectMonthModal" data-month="<?php echo h($month); ?>" data-label="<?php echo h($monthLabel($month)); ?>" data-remaining="<?php echo $report['remaining']; ?>" data-key="<?php echo h($_SESSION['finance_collection_keys'][$collectionScope][$month]); ?>" <?php echo !$stripeIsTest || $report['remaining'] <= 0 || $report['reserved'] || $report['missing_fees'] || $report['reconciliation'] ? 'disabled' : ''; ?>>Collect From Stripe</button><?php endif; ?></td>
+                <?php if ($canCreatePayout): ?><button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#collectMonthModal" data-month="<?php echo h($month); ?>" data-label="<?php echo h($monthLabel($month)); ?>" data-remaining="<?php echo $report['remaining']; ?>" data-key="<?php echo h($_SESSION['finance_collection_keys'][$collectionScope][$month]); ?>" <?php echo !$stripeModeValid || $report['remaining'] <= 0 || $report['reserved'] || $report['missing_fees'] || $report['reconciliation'] || $modeError!=='' ? 'disabled' : ''; ?>>Collect From Stripe</button><?php if ($modeError!==''): ?><div class="small text-danger text-wrap mt-1"><?php echo h($modeError); ?></div><?php endif; ?><?php endif; ?></td>
             </tr>
         <?php endforeach; ?>
         <?php if (!$visibleMonths): ?><tr><td colspan="<?php echo count($collectionColumns) + 2; ?>" class="text-muted">No outstanding collection balances. Include fully collected <?php echo $isEventCollection ? 'events' : 'months'; ?> to see their history.</td></tr><?php endif; ?>
@@ -61,7 +63,7 @@ $monthLabel = static fn(string $month): string => $isEventCollection ? (string)(
         <div class="table-responsive"><table class="table table-sm align-middle"><thead class="table-light"><tr><th>Requested</th><th>Administrator</th><th class="text-end">Amount</th><th>Status</th><th>Expected arrival</th><th>Stripe / bank reference</th><th>Notes</th><th></th></tr></thead><tbody>
         <?php foreach ($report['payouts'] as $tx): $meta = $tx['metadata']; ?>
         <tr><td><?php echo h($txDate($tx, 'requested_timestamp')); ?></td><td><?php echo h($meta['actor'] ?? ''); ?></td><td class="text-end"><?php echo $money(abs((int)round((float)$tx['amount'] * 100))); ?></td><td><?php echo h(ucfirst((string)($meta['stripe_status'] ?? 'unknown'))); ?><?php if (!empty($meta['last_error'])): ?><div class="small text-danger"><?php echo h($meta['last_error']); ?></div><?php endif; ?></td><td><?php echo !empty($meta['arrival_date']) ? h(date('j M Y', (int)$meta['arrival_date'])) : '—'; ?></td><td><?php echo h($tx['reference']); ?><div class="small text-muted"><?php echo h($meta['statement_descriptor'] ?? ''); ?></div></td><td><?php echo h($tx['notes'] ?? ''); ?></td><td>
-        <?php if ($canCreatePayout && $stripeIsTest && !in_array($meta['stripe_status'] ?? '', ['failed','canceled','paid'], true)): ?><form method="post" action="stripe_fulfilment.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>"><input type="hidden" name="action" value="collect_bucket"><input type="hidden" name="collection_scope" value="<?php echo h($collectionScope); ?>"><input type="hidden" name="month" value="<?php echo h($selectedMonth); ?>"><input type="hidden" name="request_key" value="<?php echo h($meta['collection_request_key'] ?? ''); ?>"><input type="hidden" name="refresh_collection" value="1"><?php if (empty($meta['collection_request_key'])): ?><input type="hidden" name="legacy_transaction_id" value="<?php echo (int)$tx['id']; ?>"><?php endif; ?><button class="btn btn-sm btn-outline-secondary"><?php echo empty($meta['stripe_payout_id']) ? 'Confirm Collection' : 'Refresh Status'; ?></button></form><?php endif; ?>
+        <?php if ($canCreatePayout && $stripeModeValid && !in_array($meta['stripe_status'] ?? '', ['failed','canceled','paid'], true)): ?><form method="post" action="stripe_fulfilment.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>"><input type="hidden" name="action" value="collect_bucket"><input type="hidden" name="stripe_livemode" value="<?php echo $stripeLive ? '1' : '0'; ?>"><input type="hidden" name="collection_scope" value="<?php echo h($collectionScope); ?>"><input type="hidden" name="month" value="<?php echo h($selectedMonth); ?>"><input type="hidden" name="request_key" value="<?php echo h($meta['collection_request_key'] ?? ''); ?>"><input type="hidden" name="refresh_collection" value="1"><?php if (empty($meta['collection_request_key'])): ?><input type="hidden" name="legacy_transaction_id" value="<?php echo (int)$tx['id']; ?>"><?php endif; ?><?php if ($stripeLive && empty($meta['stripe_payout_id'])): ?><label class="small d-block mb-1"><input type="checkbox" name="confirm_live_payout" value="1" required> I confirm this retry may transfer real money.</label><?php endif; ?><button class="btn btn-sm btn-outline-secondary"><?php echo empty($meta['stripe_payout_id']) ? 'Confirm Collection' : 'Refresh Status'; ?></button></form><?php endif; ?>
         </td></tr><?php endforeach; ?>
         <?php if (!$report['payouts']): ?><tr><td colspan="8" class="text-muted">No collections have been requested for this group.</td></tr><?php endif; ?>
         </tbody></table></div>
@@ -72,14 +74,15 @@ $monthLabel = static fn(string $month): string => $isEventCollection ? (string)(
 
 <?php if ($canCreatePayout): ?>
 <div class="modal fade" id="collectMonthModal" tabindex="-1" aria-labelledby="collectMonthTitle" aria-hidden="true"><div class="modal-dialog"><form method="post" action="stripe_fulfilment.php" class="modal-content">
-    <input type="hidden" name="action" value="collect_bucket"><input type="hidden" name="collection_scope" value="<?php echo h($collectionScope); ?>"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>"><input type="hidden" name="month" id="collect-month"><input type="hidden" name="request_key" id="collect-month-key">
+    <input type="hidden" name="action" value="collect_bucket"><input type="hidden" name="stripe_livemode" value="<?php echo $stripeLive ? '1' : '0'; ?>"><input type="hidden" name="collection_scope" value="<?php echo h($collectionScope); ?>"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>"><input type="hidden" name="month" id="collect-month"><input type="hidden" name="request_key" id="collect-month-key">
     <div class="modal-header"><h5 class="modal-title" id="collectMonthTitle">Collect from Stripe</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-    <div class="modal-body"><div class="alert alert-warning">Stripe test mode — no real money will move.</div><div class="fw-semibold mb-3" id="collect-month-label"></div>
+    <div class="modal-body"><div class="alert <?php echo $stripeLive ? 'alert-danger' : 'alert-warning'; ?>"><?php echo $stripeLive ? 'Stripe live mode — this transfers real money to the bank account configured in Stripe.' : 'Stripe test mode — no real money will move.'; ?></div><div class="fw-semibold mb-3" id="collect-month-label"></div>
         <div id="collect-month-balance" class="small mb-3" aria-live="polite">Checking Stripe balance…</div>
         <label class="form-label" for="collect-month-amount">Amount to collect</label><div class="input-group"><span class="input-group-text">£</span><input class="form-control" id="collect-month-amount" name="amount" type="number" min="0.01" step="0.01" required disabled></div>
         <div class="form-text">Collect all or part of the remaining balance.</div>
         <label class="form-label mt-3" for="collect-month-notes">Notes</label><textarea class="form-control" id="collect-month-notes" name="notes" rows="3" maxlength="255"></textarea>
-    </div><div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button><button class="btn btn-success" id="collect-month-submit" disabled>Collect</button></div>
+        <?php if ($stripeLive): ?><label class="form-check mt-3"><input class="form-check-input" id="confirm-live-payout" type="checkbox" name="confirm_live_payout" value="1" required><span class="form-check-label">I confirm this live collection transfers real money.</span></label><?php endif; ?>
+    </div><div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button><button class="btn btn-success" id="collect-month-submit" disabled><?php echo $stripeLive ? 'Collect Live Funds' : 'Collect Test Funds'; ?></button></div>
 </form></div></div>
 <?php endif; ?>
 <script>
@@ -89,11 +92,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const response = await fetch('stripe_fulfilment.php?stripe_balance=1', {headers: {'Accept': 'application/json'}});
         const result = await response.json();
         if (!result.ok) throw new Error(result.error || 'Could not read Stripe balance.');
+        if (result.livemode !== <?php echo json_encode($stripeLive); ?>) throw new Error('Stripe payment mode changed. Reload the page.');
         return result;
     };
-    <?php if ($canCreatePayout && $stripeIsTest): ?>
+    <?php if ($canCreatePayout && $stripeModeValid): ?>
     getBalance().then(result => { summary.textContent = 'Stripe available: £' + Number(result.available).toFixed(2); }).catch(() => { summary.textContent = 'Stripe balance unavailable'; });
-    <?php else: ?>summary.textContent = <?php echo json_encode($stripeIsTest ? 'Stripe collection permission required' : 'Collections require Stripe test mode'); ?>;<?php endif; ?>
+    <?php else: ?>summary.textContent = <?php echo json_encode($stripeModeValid ? 'Stripe collection permission required' : 'Matching Stripe payment-mode keys required'); ?>;<?php endif; ?>
     let modalRequest = 0;
     document.getElementById('collectMonthModal')?.addEventListener('show.bs.modal', async event => {
         const request = ++modalRequest;
@@ -106,6 +110,8 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('collect-month-key').value = button.dataset.key;
         document.getElementById('collect-month-label').textContent = button.dataset.label + ' — ' + <?php echo json_encode($collectionTitle); ?>;
         document.getElementById('collect-month-notes').value = '';
+        const liveConfirmation = document.getElementById('confirm-live-payout');
+        if (liveConfirmation) liveConfirmation.checked = false;
         amount.value = ''; amount.disabled = true; submit.disabled = true; balance.textContent = 'Checking Stripe balance…';
         try {
             const result = await getBalance();

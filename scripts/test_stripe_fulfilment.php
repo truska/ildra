@@ -18,7 +18,7 @@ foreach([
     [105,'payment_stripe',5,'NO-BOOKING',['stripe_fee'=>0.3],'2027-04-01 12:00:00'],
     [106,'stripe_payout',-5,'po_old',['event_id'=>36,'stripe_payout_id'=>'po_old','stripe_status'=>'pending'],'2027-04-01 12:00:00'],
     [107,'refund',-5,'cs_misc',['misc_payment_request_id'=>1001],'2027-05-10 12:00:00'],
-]as$row)$receipt->execute([$row[0],$row[1],$row[2],$row[3],json_encode($row[4]),$row[5]]);
+]as$row)$receipt->execute([$row[0],$row[1],$row[2],$row[3],json_encode($row[4]+['livemode'=>false]),$row[5]]);
 $data=finance_fulfilment_data($pdo);$result=finance_fulfilment_build($data['ledger'],$data['items'],$data['events']);
 $event=$result['reports']['events'][36];$misc=$result['reports']['miscellaneous']['2027-04'];
 check($event['payments']===8000 && $event['fees']===220 && $event['refunds']===3000,'Event entry and Payment Request totals wrong');
@@ -53,7 +53,7 @@ $feeApi=static fn($method,$path,$params)=>['ok'=>true,'data'=>['livemode'=>false
 $meta=finance_receipt_fee($config,['amount'=>20,'metadata'=>['stripe_payment_intent'=>'pi_fee','event_id'=>36]],$feeApi);
 check($meta['stripe_fee']===0.6 && $meta['stripe_net']===19.4 && $meta['event_id']===36,'Fee reconciliation discarded linkage or fee');
 rejected(fn()=>finance_receipt_fee($config,['amount'=>21,'metadata'=>['stripe_payment_intent'=>'pi_fee']],$feeApi),'Mismatched Stripe receipt amount accepted');
-rejected(fn()=>finance_receipt_fee(['secret_key'=>'sk_live_mock','currency'=>'gbp'],['amount'=>20,'metadata'=>['stripe_payment_intent'=>'pi_fee']],$feeApi),'Mismatched Stripe mode accepted');
+rejected(fn()=>finance_receipt_fee(['secret_key'=>'sk_live_mock','publishable_key'=>'pk_live_mock','currency'=>'gbp'],['amount'=>20,'metadata'=>['stripe_payment_intent'=>'pi_fee']],$feeApi),'Mismatched Stripe mode accepted');
 check(adminMenuFixedRoles('stripe_fulfilment')===['superadmin','admin'],'Fulfilment menu too widely accessible');
 $financeSource=file_get_contents(dirname(__DIR__).'/admin/finance.php');
 check(!str_contains($financeSource,'data-finance-tab="events"') && !str_contains($financeSource,'data-finance-tab="memberships"'),'Collection tabs still on Finance');

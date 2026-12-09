@@ -6,6 +6,17 @@ RewriteEngine On
 # Operational and test scripts are command-line only, including existing files.
 RewriteRule ^scripts(?:/|$) - [F,L,NC]
 
+# Production canonical origin only. Development/staging hosts and ports stay local.
+# 308 preserves POST bodies; the original query string is retained automatically.
+RewriteCond %{HTTP_HOST} ^www\.enduranceridingireland\.com(?::[0-9]+)?$ [NC]
+RewriteRule ^ https://enduranceridingireland.com%{REQUEST_URI} [R=308,L]
+
+RewriteCond %{HTTP_HOST} ^enduranceridingireland\.com(?::[0-9]+)?$ [NC]
+# HTTPS may also be established by a trusted TLS terminator in server configuration.
+RewriteCond %{HTTPS} !=on
+RewriteCond %{ENV:HTTPS} !=on
+RewriteRule ^ https://enduranceridingireland.com%{REQUEST_URI} [R=308,L]
+
 # Old website main-page redirects.
 # Relative destinations retain the current hostname, including development.
 RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$

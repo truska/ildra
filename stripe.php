@@ -24,6 +24,14 @@ function stripe_private_overrides(array $config): array
     return $config;
 }
 
+/** Validate an account secret/restricted key against the publishable key's mode. */
+function stripe_key_livemode(array $stripe): bool
+{
+    $secret=(string)($stripe['secret_key']??'');$public=(string)($stripe['publishable_key']??'');
+    if (!preg_match('/\A(?:sk|rk)_(live|test)_[A-Za-z0-9]+\z/',$secret,$m) || !preg_match('/\Apk_(live|test)_[A-Za-z0-9]+\z/',$public,$p) || $m[1]!==$p[1]) throw new RuntimeException('Stripe keys must use the same payment mode.');
+    return $m[1]==='live';
+}
+
 function stripe_config(array $config): array
 {
     $stripe = $config['stripe'] ?? [];

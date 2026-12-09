@@ -46,7 +46,7 @@ The PHP test redirects table setup into session-only MariaDB temporary tables, u
 
 All collection tools now live at **Stripe Fulfilment** (`admin/stripe_fulfilment.php`), with its own admin menu entry. Its three collection tabs are **Events**, **Memberships & Logbooks**, and **Miscellaneous**; **Reconciliation** contains missing fees, unallocated receipts and a read-only recent Stripe activity comparison. Finance retains the transaction ledger, entry revenue report, account credits/balances and Payment Request creation/tracking. Old Finance Events/Memberships links redirect to the new page, and existing open collection forms are handled there.
 
-No new schema migration or upload folders are required. After backing up the destination, pull the development commits with `git pull --ff-only`. Menu defaults insert the new system link on the next normal admin load without overwriting existing menu customizations. Default page access is Admin/Superadmin/Developer; collection and fee reconciliation use the existing `finance.create_payout` action permission. Collections remain **Stripe test-mode only** across all three groups.
+No new schema migration or upload folders are required. After backing up the destination, pull the development commits with `git pull --ff-only`. Menu defaults insert the new system link on the next normal admin load without overwriting existing menu customizations. Default page access is Admin/Superadmin/Developer; collection and fee reconciliation use the existing `finance.create_payout` action permission. Collections support matching live/test secret or restricted keys across all three groups; follow [the live collections release](LAUNCH_REDIRECTS_AND_COLLECTIONS.md) for mode verification and real-money confirmation.
 
 Paid Payment Requests with an event/entry link increase that event's collectible receipts; requests without an event link go into Miscellaneous by payment transaction month in Europe/London. They are never also placed in Memberships & Logbooks. Mixed checkout receipts and fees are split in pennies across every event and product group, conserving the total exactly. Missing fees, duplicate receipt references and ambiguous refunds block affected collections. Existing event payouts continue to reduce their event balance; Refresh status can check these payouts without creating a new payout.
 
@@ -54,7 +54,7 @@ New Payment Request completions retrieve fee metadata when available. A browser 
 
 Reconciliation's activity check reads the latest 100 Stripe balance transactions and compares charge/payout/refund references with the local ledger. Unmatched entries, Dashboard payouts, disputes and other adjustments require review; this comparison does not automatically import them or constitute a full historical reconciliation. It does not move money. Fees must match the original receipt's amount, currency and Stripe mode before they are saved. Stripe references: [expanded responses](https://docs.stripe.com/api/expanding_objects), [balance transactions](https://docs.stripe.com/api/balance_transactions/list), [idempotent requests](https://docs.stripe.com/api/idempotent_requests).
 
-Verify all three collection tabs, the menu link and role restrictions, a linked and an unlinked Payment Request, fee retrieval for an older paid request, partial collections, failure/status refresh, prior collection history and the old Finance redirects. Check event entry detail still opens and includes Payment Request receipts. Signed-in Stripe test-mode verification remains required on the destination; development's automated tests mock Stripe and make no payouts.
+Verify all three collection tabs, the menu link and role restrictions, a linked and an unlinked Payment Request, fee retrieval for an older paid request, partial collections, failure/status refresh, prior collection history and the old Finance redirects. Check event entry detail still opens and includes Payment Request receipts. Read-only signed-in verification remains required on the destination; development's automated tests mock Stripe and make no payouts. Do not create a live payout merely to verify deployment.
 
 ```bash
 php scripts/test_stripe_fulfilment.php
@@ -515,3 +515,16 @@ David confirmed purchasing is paused and there are no outstanding checkouts;
 no historical backfill is needed. No production changes or real payments/emails
 were performed during development. The live endpoint/keys/signing secret were
 prepared separately; this release does not alter them or unpause purchasing.
+
+
+## Production HTTPS/non-www and live website collections — 9 December 2026
+
+Read [LAUNCH_REDIRECTS_AND_COLLECTIONS.md](LAUNCH_REDIRECTS_AND_COLLECTIONS.md).
+After backups, pull the entire source commit with git pull --ff-only. No SQL or
+credential change is needed. Check actual file readability (especially .htaccess,
+normally 664), production host aliases/certificates and trusted TLS indication.
+Development hosts/ports remain unchanged. Canonical HTTPS Stripe and SES endpoints
+must respond directly, with no redirect. Collections support matching sk_/rk_
+live/test credentials while retaining balance, fee, ledger/idempotency and recovery
+checks. Refresh old admin forms. Purchasing remains paused and opening-debit
+checkout changes remain deferred. No real payments/payouts were made in testing.

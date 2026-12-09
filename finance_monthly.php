@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/stripe.php';
 
 /** Monthly cash reporting. All calculations use pennies; product years are ignored. */
 function finance_month_valid(string $month): bool
@@ -168,11 +169,14 @@ function finance_month_reports(PDO $pdo): array
 }
 
 /** Persist a reservation before contacting Stripe, then update that same ledger row. */
-function finance_month_collect(PDO $pdo, array $stripeConfig, string $month, int $amount, string $requestKey, string $notes, string $actor, ?callable $api = null, string $scope = 'memberships_logbooks'): array
+function finance_month_collect(PDO $pdo, array $stripeConfig, string $month, int $amount, string $requestKey, string $notes, string $actor, ?callable $api = null, string $scope = 'memberships_logbooks', bool $liveConfirmed = false): array
 {
     if (!in_array($scope, ['memberships_logbooks','miscellaneous','events'], true)) throw new RuntimeException('Invalid collection group.');
     $isEvent = $scope === 'events';
-    if (!str_starts_with((string)($stripeConfig['secret_key'] ?? ''), 'sk_test_')) throw new RuntimeException('Collections are restricted to Stripe test mode.');
+    $live = stripe_key_livemode($stripeConfig);
+    $currency = strtolower((string)($stripeConfig['currency'] ?? ''));
+    if (!preg_match('/^[a-z]{3}$/D',$currency)) throw new RuntimeException('Invalid collection currency.');
+    if ($pdo->inTransaction()) throw new RuntimeException('A collection reservation must be persisted before Stripe is contacted.');
     if (!(($isEvent && ctype_digit($month) && (int)$month > 0) || (!$isEvent && finance_month_valid($month))) || !preg_match('/^[a-f0-9]{32}$/D', $requestKey)) throw new RuntimeException('Invalid collection request.');
     $api ??= static fn(string $method, string $path, array $params, string $key): array => stripe_api_request($stripeConfig, $method, $path, $params, $key === '' ? [] : ['Idempotency-Key: ' . $key]);
     $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
@@ -189,6 +193,7 @@ function finance_month_collect(PDO $pdo, array $stripeConfig, string $month, int
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($row) {
             $meta = finance_month_metadata($row);
+            if (!is_bool($meta['livemode'] ?? null) || $meta['livemode'] !== $live || strtolower((string)($meta['stripe_params']['currency'] ?? '')) !== $currency) throw new RuntimeException('Collection mode or currency differs from its saved reservation. Reconcile it in the original Stripe mode.');
             if (($meta['collection_scope'] ?? '') !== $scope || (string)($isEvent ? ($meta['event_id'] ?? '') : ($meta['collection_month'] ?? '')) !== $month) throw new RuntimeException('Collection does not match this month.');
             $amount = abs((int)round((float)$row['amount'] * 100));
             if (in_array($meta['stripe_status'] ?? '', ['failed', 'canceled'], true)) return $row;
@@ -197,6 +202,7 @@ function finance_month_collect(PDO $pdo, array $stripeConfig, string $month, int
             } else {
                 // Stripe may prune idempotency keys after 24 hours. Never blindly resend an old uncertain payout.
                 if (time() - (int)$row['requested_timestamp'] >= 23 * 3600) throw new RuntimeException('This collection needs reconciliation against Stripe before it can be retried. Its amount remains reserved.');
+                if ($live && !$liveConfirmed) throw new RuntimeException('Confirm that this live collection may transfer real money.');
                 $response = $api('POST', '/v1/payouts', $meta['stripe_params'], $meta['stripe_idempotency_key']);
             }
         } else {
@@ -205,18 +211,21 @@ function finance_month_collect(PDO $pdo, array $stripeConfig, string $month, int
             if ($report['missing_fees'] > 0) throw new RuntimeException('Stripe fees are missing for payments in this group. Reconcile those fees before collecting.');
             if ($report['reconciliation']) throw new RuntimeException('Receipts or refunds need reconciliation before collecting.');
             if ($report['reserved'] > 0) throw new RuntimeException('Confirm the outstanding collection in this group before making another.');
+            finance_collection_assert_report_mode($report,$live);
+            if ($live && !$liveConfirmed) throw new RuntimeException('Confirm that this live collection transfers real money.');
             $balance = $api('GET', '/v1/balance', [], '');
             if (empty($balance['ok'])) throw new RuntimeException($balance['error'] ?? 'Could not check the Stripe balance.');
-            $available = (int)round(stripe_available_source_balance($balance['data'] ?? [], $stripeConfig['currency'] ?? 'gbp', 'card') * 100);
+            $verifiedBalance = finance_collection_balance($stripeConfig,$balance['data'] ?? []);
+            $available = (int)round($verifiedBalance['available'] * 100);
             if ($amount <= 0 || $amount > min($report['remaining'], $available)) throw new RuntimeException('The amount exceeds this group’s remaining funds or Stripe’s available balance.');
             $label = $isEvent ? ($report['label'] ?? ('Event ' . $month)) : ($scope === 'miscellaneous' ? 'Miscellaneous ' : 'Memberships and logbooks ') . $month;
-            $params = ['amount' => $amount, 'currency' => $stripeConfig['currency'] ?? 'gbp', 'source_type' => 'card',
+            $params = ['amount' => $amount, 'currency' => $currency, 'source_type' => 'card',
                 'description' => substr('ILDRA ' . $label, 0, 255), 'statement_descriptor' => substr('ILDRA ' . ($isEvent ? 'EVENT ' : ($scope === 'miscellaneous' ? 'MISC ' : 'ML ')) . $month, 0, 22),
                 'metadata[collection_scope]' => $scope, ($isEvent ? 'metadata[event_id]' : 'metadata[collection_month]') => $month,
                 'metadata[collection_request_key]' => $requestKey, 'metadata[admin_notes]' => substr($notes, 0, 255)];
             $meta = ['collection_scope' => $scope, ($isEvent ? 'event_id' : 'collection_month') => $month, 'collection_request_key' => $requestKey,
                 'stripe_status' => 'submitting', 'actor' => $actor, 'statement_descriptor' => $params['statement_descriptor'],
-                'stripe_idempotency_key' => 'ildra-month-' . $requestKey, 'stripe_params' => $params, 'livemode' => false];
+                'stripe_idempotency_key' => 'ildra-month-' . $requestKey, 'stripe_params' => $params, 'livemode' => $live];
             $insert = $pdo->prepare("INSERT INTO finance_transactions (user_id,type,direction,amount,balance_after,reference,notes,metadata)
                 VALUES (NULL,'stripe_payout','debit',:amount,NULL,:reference,:notes,:metadata)");
             $insert->execute([':amount' => number_format(-$amount / 100, 2, '.', ''), ':reference' => 'month-' . $requestKey, ':notes' => substr($notes, 0, 255), ':metadata' => json_encode($meta, JSON_THROW_ON_ERROR)]);
@@ -225,7 +234,7 @@ function finance_month_collect(PDO $pdo, array $stripeConfig, string $month, int
         }
         if (!empty($response['ok']) && !empty($response['data']['id'])) {
             $payout = $response['data'];
-            if (!empty($payout['livemode']) || (int)($payout['amount'] ?? 0) !== $amount || strtolower((string)($payout['currency'] ?? '')) !== ($stripeConfig['currency'] ?? 'gbp')) throw new RuntimeException('Stripe payout details do not match this collection. Reconciliation is required.');
+            if (!is_bool($payout['livemode'] ?? null) || $payout['livemode'] !== $live || (int)($payout['amount'] ?? 0) !== $amount || strtolower((string)($payout['currency'] ?? '')) !== $currency || (!empty($meta['stripe_payout_id']) && $meta['stripe_payout_id'] !== $payout['id']) || !in_array($payout['status'] ?? '', ['pending','in_transit','paid','failed','canceled'], true)) throw new RuntimeException('Stripe payout details do not match this collection. Reconciliation is required.');
             $meta['stripe_payout_id'] = (string)$payout['id'];
             $meta['stripe_status'] = (string)($payout['status'] ?? 'pending');
             $meta['arrival_date'] = (int)($payout['arrival_date'] ?? 0);
@@ -248,5 +257,40 @@ function finance_month_collect(PDO $pdo, array $stripeConfig, string $month, int
             $release = $pdo->prepare('SELECT RELEASE_LOCK(?)');
             $release->execute([$lockName]);
         }
+    }
+}
+
+/** Stripe balance is mode-specific; an absent or contradictory mode cannot authorise collection. */
+function finance_collection_balance(array $stripe,array $balance): array
+{
+    $live=stripe_key_livemode($stripe);
+    if (!is_bool($balance['livemode']??null) || $balance['livemode']!==$live) throw new RuntimeException('Stripe balance payment mode does not match the configured keys.');
+    $currency=strtolower((string)($stripe['currency']??''));
+    $available=stripe_available_source_balance($balance,$currency,'card');
+    $pending=stripe_pending_source_balance($balance,$currency,'card');
+    return ['available'=>$available,'pending'=>$pending,'balance'=>$available+$pending,'livemode'=>$live];
+}
+
+/** Historical mode can be explicit or established by a Checkout Session's mode-specific prefix. */
+function finance_transaction_livemode(array $tx): ?bool
+{
+    $meta=finance_month_metadata($tx);
+    $explicit=is_bool($meta['livemode']??null)?$meta['livemode']:null;
+    $session=(string)($meta['stripe_session_id']??'');
+    $derived=preg_match('/^cs_(live|test)_/',$session,$m)?$m[1]==='live':null;
+    if ($explicit!==null && $derived!==null && $explicit!==$derived) return null;
+    return $explicit ?? $derived;
+}
+
+function finance_collection_assert_report_mode(array $report,bool $live): void
+{
+    foreach ($report['transactions']??[] as $tx) {
+        if (!in_array($tx['type']??'', ['payment_stripe','payment_stripe_misc'],true)) continue;
+        $mode=finance_transaction_livemode($tx);
+        if ($mode===null) throw new RuntimeException('A receipt has an unverified Stripe mode. Retrieve its Stripe fee in Reconciliation to verify it before collecting.');
+        if ($mode!==$live) throw new RuntimeException('This group contains receipts from another Stripe mode. Reconcile the ledger before collecting.');
+    }
+    foreach ($report['payouts']??[] as $tx) {
+        if (finance_transaction_livemode($tx)!==$live) throw new RuntimeException('This group contains a collection from another or unverified Stripe mode. Reconcile the ledger before collecting.');
     }
 }

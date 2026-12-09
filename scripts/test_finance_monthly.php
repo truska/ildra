@@ -5,7 +5,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/../app_config.php';
 require dirname(__DIR__) . '/finance.php';
 require dirname(__DIR__) . '/finance_monthly.php';
-require dirname(__DIR__) . '/stripe.php';
+require_once dirname(__DIR__) . '/stripe.php';
 date_default_timezone_set('UTC');
 
 function check(bool $condition, string $message): void
@@ -19,7 +19,7 @@ function rejected(callable $action, string $message): void
 }
 function payment(int $id, string $ref, float $amount, string $date, ?float $fee = 1): array
 {
-    return ['id'=>$id,'reference'=>$ref,'amount'=>$amount,'created_at'=>$date,'paid_timestamp'=>strtotime($date.' UTC'),'metadata'=>['stripe_fee'=>$fee,'membership_years'=>'2099']];
+    return ['id'=>$id,'reference'=>$ref,'amount'=>$amount,'created_at'=>$date,'paid_timestamp'=>strtotime($date.' UTC'),'metadata'=>['livemode'=>false,'stripe_fee'=>$fee,'membership_years'=>'2099']];
 }
 function item(int $id, string $ref, string $type, float $price, ?int $event = null): array
 {
@@ -74,11 +74,11 @@ foreach($bookingIds as$ref=>$id)$pdo->prepare('INSERT INTO bookings VALUES (?,?)
 foreach($items as$i)$pdo->prepare('INSERT INTO booking_items VALUES (?,?,?,?,?)')->execute([$i['id'],$bookingIds[$i['booking_ref']],$i['booking_type'],$i['price'],$i['event_id']]);
 foreach($adjustments as$a)$insert->execute([$a['id'],$a['type'],$a['amount'],$a['reference'],json_encode($a['metadata']),$a['created_at']]);
 check(finance_month_reports($pdo)['2026-12']['net']===6290,'Actual report SQL disagrees');
-$config=['secret_key'=>'sk_test_mock','currency'=>'gbp'];
+$config=['secret_key'=>'sk_test_mock','publishable_key'=>'pk_test_mock','currency'=>'gbp'];
 $created=0;$balance=100000;$calls=[];$remote=[];
 $api=static function($method,$path,$params,$key)use(&$created,&$balance,&$calls,&$remote){
     $calls[]=[$method,$path,$params,$key];
-    if($path==='/v1/balance')return ['ok'=>true,'data'=>['available'=>[['currency'=>'gbp','source_types'=>['card'=>$balance]]]]];
+    if($path==='/v1/balance')return ['ok'=>true,'data'=>['livemode'=>false,'available'=>[['currency'=>'gbp','source_types'=>['card'=>$balance]]]]];
     if($method==='GET')return ['ok'=>true,'data'=>$remote[basename($path)]];
     $created++;$id='po_test_'.$created;
     $remote[$id]=['id'=>$id,'amount'=>$params['amount'],'currency'=>'gbp','livemode'=>false,'status'=>'pending','arrival_date'=>time()+86400];
@@ -93,7 +93,7 @@ check($created===1,'Duplicate submission created another payout');
 $r2=finance_month_collect($pdo,$config,'2026-12',4290,$key2,'Remainder','admin@test.invalid',$api);
 check($created===2 && finance_month_reports($pdo)['2026-12']['remaining']===0,'Remainder failed');
 rejected(fn()=>finance_month_collect($pdo,$config,'2026-12',1,str_repeat('c',32),'','admin',$api),'Overcollection accepted');
-rejected(fn()=>finance_month_collect($pdo,['secret_key'=>'sk_live_mock'],'2027-01',1,str_repeat('d',32),'','admin',$api),'Live payout accepted');
+rejected(fn()=>finance_month_collect($pdo,['secret_key'=>'sk_live_mock','publishable_key'=>'pk_test_mock'],'2027-01',1,str_repeat('d',32),'','admin',$api),'Mismatched key modes accepted');
 rejected(fn()=>finance_month_collect($pdo,$config,'2027-02',1,str_repeat('d',32),'','admin',$api),'Unknown fees allowed payout');
 $balance=50;
 rejected(fn()=>finance_month_collect($pdo,$config,'2027-01',51,str_repeat('d',32),'','admin',$api),'Stripe balance limit ignored');
@@ -102,10 +102,10 @@ $balance=100000;
 $remote[$r2['reference']]['status']='failed';
 finance_month_collect($pdo,$config,'2026-12',0,$key2,'','admin',$api);
 check(finance_month_reports($pdo)['2026-12']['remaining']===4290,'Failed payout did not release balance');
-$definiteFailure=static fn($method,$path,$params,$key)=>$path==='/v1/balance'?['ok'=>true,'data'=>['available'=>[['currency'=>'gbp','source_types'=>['card'=>100000]]]]]:['ok'=>false,'status'=>400,'error'=>'Simulated rejection'];
+$definiteFailure=static fn($method,$path,$params,$key)=>$path==='/v1/balance'?['ok'=>true,'data'=>['livemode'=>false,'available'=>[['currency'=>'gbp','source_types'=>['card'=>100000]]]]]:['ok'=>false,'status'=>400,'error'=>'Simulated rejection'];
 $failed=finance_month_collect($pdo,$config,'2026-12',100,str_repeat('2',32),'','admin',$definiteFailure);
 check(finance_month_metadata($failed)['stripe_status']==='failed' && finance_month_reports($pdo)['2026-12']['remaining']===4290,'Definite rejection should release reservation');
-$timeout=static fn($method,$path,$params,$key)=>$path==='/v1/balance'?['ok'=>true,'data'=>['available'=>[['currency'=>'gbp','source_types'=>['card'=>100000]]]]]:['ok'=>false,'error'=>'Simulated timeout'];
+$timeout=static fn($method,$path,$params,$key)=>$path==='/v1/balance'?['ok'=>true,'data'=>['livemode'=>false,'available'=>[['currency'=>'gbp','source_types'=>['card'=>100000]]]]]:['ok'=>false,'error'=>'Simulated timeout'];
 $key3=str_repeat('e',32);
 $unknown=finance_month_collect($pdo,$config,'2027-01',500,$key3,'Keep original notes','admin',$timeout);
 $jan=finance_month_reports($pdo)['2027-01'];

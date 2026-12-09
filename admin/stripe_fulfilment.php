@@ -7,7 +7,9 @@ $currentRole=strtolower((string)($currentUser['role']??''));
 if(!in_array($currentRole,['developer','superadmin','admin'],true)){http_response_code(403);exit('You do not have permission to view Stripe Fulfilment.');}
 $canCreatePayout=adminActionAllowed($pdo,'finance.create_payout',$currentRole);
 $stripeConfig=stripe_config($config);
-$stripeIsTest=str_starts_with((string)($stripeConfig['secret_key']??''),'sk_test_');
+$stripeModeValid=false;$stripeLive=null;
+try { $stripeLive=stripe_key_livemode($stripeConfig);$stripeModeValid=true; }
+catch (RuntimeException $e) { $alerts[]=['type'=>'warning','message'=>$e->getMessage()]; }
 ensure_finance_tables($pdo,$alerts);
 ensure_bookings_tables($pdo);
 ensureMiscPaymentTables($pdo);
@@ -17,11 +19,12 @@ $tab=(string)($_GET['tab']??'events');if(!isset($tabs[$tab]))$tab='events';
 
 if(isset($_GET['stripe_balance'])){
     header('Content-Type: application/json');
-    if(!$canCreatePayout||!$stripeIsTest){http_response_code(403);echo json_encode(['ok'=>false,'error'=>'Stripe collections require permission and test mode.']);exit;}
+    if(!$canCreatePayout||!$stripeModeValid){http_response_code(403);echo json_encode(['ok'=>false,'error'=>'Stripe collections require permission and matching payment-mode keys.']);exit;}
     $response=stripe_retrieve_balance($stripeConfig);
     if(empty($response['ok'])){http_response_code(502);echo json_encode(['ok'=>false,'error'=>$response['error']??'Could not read Stripe balance.']);exit;}
-    $available=stripe_available_source_balance($response['data'],$stripeConfig['currency'],'card');$pending=stripe_pending_source_balance($response['data'],$stripeConfig['currency'],'card');
-    echo json_encode(['ok'=>true,'available'=>$available,'pending'=>$pending,'balance'=>$available+$pending]);exit;
+    try { $balance=finance_collection_balance($stripeConfig,$response['data']); }
+    catch (RuntimeException $e) { http_response_code(502);echo json_encode(['ok'=>false,'error'=>$e->getMessage()]);exit; }
+    echo json_encode(['ok'=>true]+$balance);exit;
 }
 if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
     $action=(string)($_POST['action']??'');
@@ -32,6 +35,7 @@ if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
         $requestKey=(string)($_POST['request_key']??($action==='create_event_payout'?($_SESSION['finance_payout_key']??''):''));
         try{
             if(!$canCreatePayout)throw new RuntimeException('You do not have permission to create payouts.');
+            if(!$stripeModeValid || (string)($_POST['stripe_livemode']??'')!==($stripeLive?'1':'0'))throw new RuntimeException('Stripe payment mode changed or is invalid. Reload the collection form.');
             if(!csrf_is_valid($_POST['csrf']??null))throw new RuntimeException('Your session token expired.');
             if(!isset($scopes[$returnTab])||$scopes[$returnTab]!==$scope)throw new RuntimeException('Invalid collection group.');
             if(!empty($_POST['refresh_collection'])){
@@ -51,11 +55,11 @@ if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
                 $issued=(string)($_SESSION['finance_collection_keys'][$scope][$bucket]??($scope==='memberships_logbooks'?($_SESSION['finance_month_keys'][$bucket]??''):($action==='create_event_payout'?($_SESSION['finance_payout_key']??''):'')));
                 if($issued===''||$requestKey===''||!hash_equals($issued,$requestKey))throw new RuntimeException('This collection form has expired. Reload the page.');
             }
-            $result=finance_month_collect($pdo,$stripeConfig,$bucket,(int)round(price_to_number($_POST['amount']??'0')*100),$requestKey,trim((string)($_POST['notes']??'')),(string)($currentUser['email']??'admin'),null,$scope);
+            $result=finance_month_collect($pdo,$stripeConfig,$bucket,(int)round(price_to_number($_POST['amount']??'0')*100),$requestKey,trim((string)($_POST['notes']??'')),(string)($currentUser['email']??'admin'),null,$scope,($_POST['confirm_live_payout']??'')==='1');
             $meta=finance_month_metadata($result);unset($_SESSION['finance_collection_keys'][$scope][$bucket],$_SESSION['finance_month_keys'][$bucket]);
             if($action==='create_event_payout')unset($_SESSION['finance_payout_key']);
             if(!empty($meta['last_error']))$alerts[]=['type'=>'warning','message'=>$meta['last_error'].' Check the collection history before trying again.'];
-            else $_SESSION['flash_success']='Test collection '.format_price(abs((float)$result['amount'])).' — '.(string)($meta['stripe_status']??'unknown').'.';
+            else $_SESSION['flash_success']=($stripeLive?'Live collection ':'Test collection ').format_price(abs((float)$result['amount'])).' — '.(string)($meta['stripe_status']??'unknown').'.';
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();$alerts[]=['type'=>'danger','message'=>$e instanceof PDOException?'The collection could not be recorded. Check its history before retrying.':$e->getMessage()];}
         if($alerts)$_SESSION['flash_alerts']=$alerts;
         header('Location: stripe_fulfilment.php?'.http_build_query(['tab'=>$returnTab,'month'=>$bucket,'include_collected'=>1]).'#month-detail');exit;
@@ -69,7 +73,7 @@ if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
             // Preserve metadata added concurrently; only merge verified fee fields.
             $pdo->beginTransaction();$lock=$pdo->prepare('SELECT metadata FROM finance_transactions WHERE id=:id FOR UPDATE');$lock->execute([':id'=>$tx['id']]);
             $current=finance_month_metadata(['metadata'=>$lock->fetchColumn()]);
-            foreach(['stripe_fee','stripe_net','stripe_charge_id','stripe_balance_transaction_id','stripe_fee_checked_at']as$key)$current[$key]=$feeMeta[$key];
+            foreach(['stripe_fee','stripe_net','stripe_charge_id','stripe_balance_transaction_id','stripe_fee_checked_at','livemode']as$key)$current[$key]=$feeMeta[$key];
             $pdo->prepare('UPDATE finance_transactions SET metadata=:metadata WHERE id=:id')->execute([':metadata'=>json_encode($current,JSON_THROW_ON_ERROR),':id'=>$tx['id']]);$pdo->commit();
             $_SESSION['flash_success']='Stripe fee reconciled for T-'.(int)$tx['id'].'.';
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();$_SESSION['flash_alerts']=[['type'=>'danger','message'=>$e instanceof PDOException?'The fee could not be saved.':$e->getMessage()]];}

@@ -43,6 +43,7 @@ function finance_fulfilment_build(array $ledger, array $items, array $events): a
         $known=isset($meta['stripe_fee']) && is_numeric($meta['stripe_fee']) && (float)$meta['stripe_fee']>=0;
         $fee=$known?(int)round((float)$meta['stripe_fee']*100):0;
         if (!$known) $addIssue($tx,'Stripe fee missing; collection is blocked until reconciled.');
+        if (finance_transaction_livemode($tx)===null) $addIssue($tx,'Stripe receipt mode unverified; retrieve its Stripe fee to verify mode before collecting.');
         if ($tx['type']==='payment_stripe_misc') {
             $linkedItem=$byId[(int)($meta['booking_item_id']??0)]??null;
             $eventId=(int)($meta['event_id']??0);
@@ -133,7 +134,10 @@ function finance_collection_reports(PDO $pdo,string $scope):array
 /** Fee reconciliation only reads Stripe and updates the receipt's fee metadata. */
 function finance_receipt_fee(array $stripeConfig,array $tx,?callable $api=null):array
 {
+    $live=stripe_key_livemode($stripeConfig);
     $meta=finance_month_metadata($tx);
+    $recordedMode=finance_transaction_livemode($tx);
+    if ($recordedMode!==null && $recordedMode!==$live) throw new RuntimeException('Receipt belongs to another Stripe mode.');
     $intent=(string)($meta['stripe_payment_intent']??'');
     if($intent==='')throw new RuntimeException('This receipt has no Stripe payment reference.');
     $api??=static fn($method,$path,$params)=>stripe_api_request($stripeConfig,$method,$path,$params);
@@ -141,10 +145,10 @@ function finance_receipt_fee(array $stripeConfig,array $tx,?callable $api=null):
     if(empty($response['ok']))throw new RuntimeException($response['error']??'Could not retrieve Stripe fee.');
     $intentData=$response['data'];$charge=$intentData['latest_charge']??null;$balance=is_array($charge)?($charge['balance_transaction']??null):null;
     if(!is_array($balance)||!isset($balance['fee'],$balance['net'],$balance['amount']))throw new RuntimeException('Stripe has not supplied the fee yet. Try again after settlement.');
-    $test=str_starts_with((string)($stripeConfig['secret_key']??''),'sk_test_');
-    if((bool)($intentData['livemode']??false)===$test||(string)($balance['currency']??'')!==($stripeConfig['currency']??'gbp')||(int)$balance['amount']!==(int)round((float)$tx['amount']*100))throw new RuntimeException('Stripe receipt mode, currency or amount does not match this transaction.');
+    if(!is_bool($intentData['livemode']??null)||$intentData['livemode']!==$live||(string)($balance['currency']??'')!==($stripeConfig['currency']??'gbp')||(int)$balance['amount']!==(int)round((float)$tx['amount']*100))throw new RuntimeException('Stripe receipt mode, currency or amount does not match this transaction.');
     $meta['stripe_fee']=(int)$balance['fee']/100;$meta['stripe_net']=(int)$balance['net']/100;
     $meta['stripe_charge_id']=(string)$charge['id'];$meta['stripe_balance_transaction_id']=(string)($balance['id']??'');
     $meta['stripe_fee_checked_at']=gmdate('c');
+    $meta['livemode']=$live;
     return $meta;
 }

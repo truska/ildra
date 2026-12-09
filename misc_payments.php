@@ -38,6 +38,7 @@ function miscPaymentComplete(?PDO $pdo, array $session, array &$alerts = [], ?ar
     }
     $paymentIntent = is_array($session['payment_intent'] ?? null) ? (string)($session['payment_intent']['id'] ?? '') : (string)($session['payment_intent'] ?? '');
     $meta=['misc_payment_request_id'=>$requestId,'recipient_email'=>$request['recipient_email'],'stripe_session_id'=>$sessionId,'stripe_payment_intent'=>$paymentIntent,'event_id'=>(int)($request['event_id']??0)?:null,'booking_item_id'=>(int)($request['booking_item_id']??0)?:null,'stripe_fee'=>null];
+    if (is_bool($session['livemode']??null)) $meta['livemode']=$session['livemode'];
     if ($stripeConfig !== null && $paymentIntent !== '') {
         require_once __DIR__ . '/finance_fulfilment.php';
         try { $meta=finance_receipt_fee($stripeConfig,['amount'=>$request['amount'],'metadata'=>$meta]); }

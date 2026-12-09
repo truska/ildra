@@ -86,14 +86,14 @@ import are complete; imported-data inspection is pending. Staging is unchanged.
   [deployment webhook notes](DEPLOYMENT.md#stripe-webhook-addresses-for-development-staging-and-live).
 - [ ] Keep the staging hostname available for browser returns from Stripe
   sessions created there until they have settled/expired. Return URLs are fixed
-  when sessions are created, and the current basket flow also depends on that
-  hostname's PHP session. Check both domain certificates/routing and preserve
+  when sessions are created; durable basket fulfilment no longer depends on a
+  browser session. Check both domain certificates/routing and preserve
   transaction records through cutover.
-- [ ] **Decide the live payout/collection process.** The inspected admin Stripe
-  Fulfilment Collect functions are test-mode only; live API keys do not enable
-  them. Agree whether Stripe Dashboard/automatic payouts are used for launch or
-  separately implement and approve live application collection support. Verify
-  the chosen process before relying on it operationally.
+- [ ] **Deploy and verify live website collections.** Live/test secret and
+  restricted keys are supported across the three Stripe Fulfilment groups;
+  follow [the source release and read-only verification steps](LAUNCH_REDIRECTS_AND_COLLECTIONS.md).
+  Keep existing permissions, available-balance/group limits, reconciliation and
+  uncertain-payout recovery. Confirm live-money wording without making a payout.
 - [ ] Verify end-to-end recording, entitlements, receipts and reconciliation
   through the approved payment acceptance procedure, including a customer who
   does not return from Checkout. Confirm live webhook deliveries succeed; an

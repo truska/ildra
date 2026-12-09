@@ -77,3 +77,14 @@ retries. No SDK or runtime dependency added. Existing card-only Checkout and
 signature verification remain. Durable snapshots and an atomic writer replace
 session-only basket completion; see DURABLE_CHECKOUT.md. Isolated Stripe/mail
 mocks exercise concurrency and failures; no real provider calls or emails.
+
+
+## Stripe live website collections — 9 December 2026
+
+Reviewed https://docs.stripe.com/api/payouts/create, https://docs.stripe.com/keys
+and https://docs.stripe.com/api/idempotent_requests. Live/test sk_/rk_ collection
+support validates matching publishable keys and provider balance/payout mode,
+preserving bank payout amount/source-balance checks and idempotent retry with
+the existing conservative 23-hour uncertain-request stop. No SDK/runtime
+addition, credential update or actual payment/payout was used. See
+LAUNCH_REDIRECTS_AND_COLLECTIONS.md for mode-pinned ledger and read-only rollout.

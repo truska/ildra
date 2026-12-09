@@ -9,7 +9,7 @@ require getcwd().'/helpers.php';
 require getcwd().'/finance_monthly.php';
 $_SESSION=[];
 $_GET=['month'=>'2026-10','include_collected'=>getenv('ALL_MONTHS')?:''];
-$canCreatePayout=getenv('VIEW_ONLY')!=='1';$stripeIsTest=getenv('LIVE_MODE')!=='1';
+$canCreatePayout=getenv('VIEW_ONLY')!=='1';$stripeModeValid=getenv('INVALID_MODE')!=='1';$stripeLive=getenv('LIVE_MODE')==='1';
 $monthlyReports=[];
 foreach(['2026-10'=>5000,'2026-09'=>-100,'2026-08'=>0,'2026-07'=>1000] as $month=>$remaining){
 $r=finance_month_empty($month);$r['payments']=$r['membership']=$r['net']=5000;$r['remaining']=$remaining;$r['collected']=5000-$remaining;
@@ -33,9 +33,9 @@ const check=(value,message)=>{if(!value)throw Error(message);};
  try {
  const page=await browser.newPage();
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- let html=render({});let unavailable=false;
+ let html=render({});let unavailable=false;let liveMode=false;
  await page.route('http://monthly.test/**',route=>{
-  if(route.request().url().includes('stripe_balance'))return route.fulfill({contentType:'application/json',body:JSON.stringify(unavailable?{ok:false,error:'Balance unavailable'}:{ok:true,available:30,balance:70})});
+  if(route.request().url().includes('stripe_balance'))return route.fulfill({contentType:'application/json',body:JSON.stringify(unavailable?{ok:false,error:'Balance unavailable'}:{ok:true,available:30,balance:70,livemode:liveMode})});
   return route.fulfill({contentType:'text/html',body:html});
  });
  await page.goto('http://monthly.test/admin/finance.php?tab=memberships&month=2026-10');
@@ -66,8 +66,25 @@ const check=(value,message)=>{if(!value)throw Error(message);};
  check((await page.locator('tbody').first().textContent()).includes('August 2026'),'Include fully collected does not work');
  html=render({VIEW_ONLY:'1'});await page.reload();
  check(await page.locator('button[data-month]').count()===0,'Read-only user sees collection controls');
- html=render({LIVE_MODE:'1'});await page.reload();
- check(await page.locator('button[data-month="2026-10"]').isDisabled(),'Live-mode Collect enabled');
+ unavailable=false;liveMode=true;html=render({LIVE_MODE:'1'});await page.reload();
+ check(!(await page.locator('button[data-month="2026-10"]').isDisabled()),'Matching live keys must allow collections');
+ check((await page.locator('#collectMonthModal').textContent()).includes('transfers real money'),'Missing live-money warning');
+ check(!(await page.locator('#collectMonthModal').textContent()).includes('no real money'),'Live screen falsely claims test mode');
+ await page.evaluate(()=>{const e=new Event('show.bs.modal');Object.defineProperty(e,'relatedTarget',{value:document.querySelector('button[data-month="2026-10"]')});document.getElementById('collectMonthModal').dispatchEvent(e);});
+ await page.waitForFunction(()=>document.getElementById('collect-month-amount').value==='30.00');
+ check(!(await page.locator('#collectMonthModal form').evaluate(el=>el.checkValidity())),'Unconfirmed live-money form accepted');
+ await page.locator('#confirm-live-payout').check();
+ check(await page.locator('#collectMonthModal form').evaluate(el=>el.checkValidity()),'Confirmed live-money form invalid');
+ check(await page.locator('#collect-month-submit').textContent()==='Collect Live Funds','Incorrect live collection button');
+ check(await page.locator('#collectMonthModal input[name=stripe_livemode]').inputValue()==='1','Live form not mode-pinned');
+ liveMode=false;
+ await page.evaluate(()=>{const e=new Event('show.bs.modal');Object.defineProperty(e,'relatedTarget',{value:document.querySelector('button[data-month="2026-10"]')});document.getElementById('collectMonthModal').dispatchEvent(e);});
+ await page.waitForFunction(()=>document.getElementById('collect-month-balance').textContent.includes('payment mode changed'));
+ check(await page.locator('#collect-month-submit').isDisabled(),'Stale live/test balance enabled collection');
+ check(!(await page.locator('#confirm-live-payout').isChecked()),'Reopened modal retained live consent');
+ html=render({INVALID_MODE:'1'});await page.reload();
+ check(await page.locator('button[data-month="2026-10"]').isDisabled(),'Invalid key mode enabled collection');
+
  // Ensure the shared admin table controls can enhance these tables without losing forms or detail.
  await page.addScriptTag({content:fs.readFileSync(path.join(root,'admin/table_controls.js'),'utf8')});
  check(await page.locator('#month-detail').count()===1,'Detail disappeared after table enhancement');
@@ -80,6 +97,6 @@ const check=(value,message)=>{if(!value)throw Error(message);};
  check(await page.locator('#collectMonthModal input[name=collection_scope]').inputValue()==='miscellaneous','Miscellaneous POST scope incorrect');
  check(await page.locator('#collectMonthModal form').getAttribute('action')==='stripe_fulfilment.php','Collection still posts to Finance');
  check(errors.length===0,'Browser errors: '+errors.join('; '));
- console.log('Stripe Fulfilment browser checks: month visibility, shortfalls, missing fees, escaping, partial amounts, Stripe limits, unavailable balances, permissions and live-mode restriction passed.');
+ console.log('Stripe Fulfilment browser checks: month visibility, shortfalls, missing fees, escaping, partial amounts, Stripe limits, unavailable balances, permissions, matching live mode, real-money confirmation and stale-mode rejection passed.');
  } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

@@ -27,7 +27,6 @@ $canCreateMiscPayment = adminActionAllowed($pdo, 'finance.create_misc_payment', 
 
 ensure_finance_tables($pdo, $alerts);
 $stripeConfig = stripe_config($config);
-$stripeIsTest = str_starts_with((string)($stripeConfig['secret_key'] ?? ''), 'sk_test_');
 if(empty($_SESSION['misc_payment_csrf']))$_SESSION['misc_payment_csrf']=bin2hex(random_bytes(24));
 $miscPaymentCsrf=(string)$_SESSION['misc_payment_csrf']; ensureMiscPaymentTables($pdo);
 $upcomingPaymentRequestEvents=$pdo->query("SELECT id,title,event_date FROM events WHERE event_date>=CURDATE() ORDER BY event_date ASC,id ASC LIMIT 2")->fetchAll()?:[];

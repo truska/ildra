@@ -6,6 +6,7 @@ Current session handover: [private security review notes](../../private/handover
 
 - [WORKFLOW.md](WORKFLOW.md): server, workspace, permissions and development setup standards; includes People/Horses archive restoration and guarded permanent deletion.
 - [Durable basket checkout](DURABLE_CHECKOUT.md): immutable Stripe snapshots, atomic fulfilment, receipt queue and deployment checks.
+- [Production redirects and live collections](LAUNCH_REDIRECTS_AND_COLLECTIONS.md): canonical production origin, live/test collections, isolated tests and paused deployment steps.
 - [DEPLOYMENT.md](DEPLOYMENT.md): required deployment and migration checks; read before deploying.
 - [Onboarding live rollout](ONBOARDING_LIVE_ROLLOUT.md): populate via ildra.witecanvas.com, change DNS, then explicitly enable final-domain invitations.
 - [Go-live runbook](GO_LIVE_RUNBOOK.md): repeatable CLI clear-out, protected/organiser retention, membership numbering from 1001, manual inspection gates and subsequent import/launch steps.

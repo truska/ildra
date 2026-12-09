@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/stripe.php';
 
 /** Durable basket payments. All mutation helpers below require the caller's transaction. */
 function basketCheckoutSchema(PDO $pdo): void
@@ -39,9 +40,7 @@ function basketCheckoutPence(mixed $amount): int
 
 function basketCheckoutMode(array $stripe): bool
 {
-    $secret=(string)($stripe['secret_key']??'');$public=(string)($stripe['publishable_key']??'');
-    if (!preg_match('/\A(?:sk|rk)_(live|test)_[A-Za-z0-9]+\z/',$secret,$m) || !preg_match('/\Apk_(live|test)_[A-Za-z0-9]+\z/',$public,$p) || $m[1]!==$p[1]) throw new RuntimeException('Stripe keys must use the same payment mode.');
-    return $m[1]==='live';
+    return stripe_key_livemode($stripe);
 }
 
 function basketCheckoutRow(PDO $pdo, string $sql, array $params=[]): ?array
@@ -220,7 +219,7 @@ function basketCheckoutFulfil(PDO $pdo,array $stripe,string $sessionId,?callable
     if (!preg_match('/^[a-f0-9]{32}$/D',$id)) throw new RuntimeException('No durable basket checkout was found. Contact an administrator.');
     // Fee lookup is outside the transaction and is optional, as in the existing reconciliation flow.
     $intent=is_array($session['payment_intent']??null)?(string)($session['payment_intent']['id']??''):(string)($session['payment_intent']??'');
-    $fee=['stripe_session_id'=>$sessionId,'stripe_payment_intent'=>$intent,'stripe_charge_id'=>'','stripe_fee'=>null,'stripe_net'=>null];
+    $fee=['livemode'=>$session['livemode']??null,'stripe_session_id'=>$sessionId,'stripe_payment_intent'=>$intent,'stripe_charge_id'=>'','stripe_fee'=>null,'stripe_net'=>null];
     $pre=basketCheckoutRow($pdo,'SELECT * FROM basket_checkouts WHERE id=?',[$id]);
     if (!$pre) throw new RuntimeException('Saved checkout unavailable.');
     basketCheckoutVerify($pre,$session,$stripe);
