@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+require_once dirname(__DIR__).'/app_config.php';
 require_once dirname(__DIR__).'/db.php';
 require_once dirname(__DIR__).'/migration_rollout.php';
 
@@ -115,7 +116,7 @@ function runHorseCsv(array $argv):void
 {
     $path=$argv[1]??'';$apply=($argv[2]??'')==='--apply';
     if(!$path || (isset($argv[2])&&!$apply) || count($argv)>3)throw new RuntimeException('Usage: php scripts/import_horses.php /private/file.csv [--apply]');
-    $delivery=readHorseCsv($path);$alerts=[];$pdo=createPdo(require dirname(__DIR__,2).'/private/config.php',$alerts);if(!$pdo)throw new RuntimeException('Database unavailable.');
+    $delivery=readHorseCsv($path);$alerts=[];$pdo=createPdo(loadAppConfig(),$alerts);if(!$pdo)throw new RuntimeException('Database unavailable.');
     $config=migrationAuthorizeImport($pdo);
     $dir=dirname(__DIR__,2).'/private/import-workspace-backups';$receiptPath=$dir.'/horse-source-'.$delivery['sha256'].'.json';
     $readReceipt=static function()use($receiptPath):?array{return is_file($receiptPath)?json_decode(file_get_contents($receiptPath),true,512,JSON_THROW_ON_ERROR):null;};

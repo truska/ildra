@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require_once dirname(__DIR__).'/app_config.php';
 require dirname(__DIR__) . '/db.php';
 require dirname(__DIR__) . '/migration_rollout.php';
 
@@ -125,7 +126,7 @@ function runAccountCsv(array $argv): void
     $sourceHash = hash_file('sha256', $path);
     $rows = readAccountCsv($path, $allowIncompleteNames);
     if ($sourceHash !== hash_file('sha256', $path)) throw new RuntimeException('Source changed while reading.');
-    $alerts = []; $pdo = createPdo(require dirname(__DIR__, 2).'/private/config.php', $alerts);
+    $alerts = []; $pdo = createPdo(loadAppConfig(), $alerts);
     if (!$pdo) throw new RuntimeException('Database unavailable.');
     $workspace = migrationAuthorizeImport($pdo);
     $plan = previewAccountCsv($pdo, $rows);

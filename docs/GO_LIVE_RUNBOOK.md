@@ -26,6 +26,59 @@ do not claim a clean baseline until they can no longer recreate history.
 Close old basket/checkout tabs; a normal Account tab can be refreshed afterwards.
 Do not change site content/settings as part of cleanup.
 
+## Production CLI configuration correction — 9 December 2026
+
+Website bootstrap and the cleanup, user/People import, horse import and migration
+schema preparer now share `loadAppConfig()` in `app_config.php`. It selects
+`../private/config.php` when present, otherwise root `config.php`. Selection is
+identical under CLI and HTTP. Invalid/unreadable private configuration and failed
+connections stop execution; there is no retry against another configuration.
+Deploy the committed correction with `git pull --ff-only` before any destination
+preview. Do not copy development credentials or private opt-ins to production.
+Verify the destination private config and existing root/database/host pins locally
+without displaying credentials. Keep all existing opt-ins and inspection gates.
+
+From the destination web checkout, run these previews/checks at the appropriate
+runbook stage (imports only after cleanup inspection approval):
+
+```bash
+php scripts/launch_cleanup.php
+php scripts/prepare_account_migration.php --check
+php scripts/import_user_people.php '../private/source-data/validated-user-person-import (2).csv' --allow-incomplete-names
+php scripts/import_horses.php ../private/source-data/horse-logbooks-full-test-approved-20261208.csv
+```
+
+Use destination-approved source files, not stale development receipts. The
+preparer and importers still require their destination private rollout/import
+opt-ins. Apply only after review using the existing documented flags; cleanup
+requires its own live root/database/SHA and explicit confirmation from step 3.
+This correction has not been exercised against production or authorized a reset.
+
+### Pending opening balances on the destination
+
+The supported admin route is `/admin/legacy_balances.php` (Finance → Legacy
+opening balances). It already loads website bootstrap and therefore uses the same
+configuration. There is no committed standalone opening-balance CLI importer;
+private rehearsal scripts are execution records, not production commands.
+
+After users/People and horses are imported, back up the destination and review the
+original `../private/source-data/ildra-credits.csv`. Prepare a separate private
+reviewed copy containing only unambiguous active-account email matches; retain
+original source IDs, amounts, hashes and skipped-row evidence. The admin importer
+does not filter missing-account emails automatically. To use its fixed source
+path, preserve the original separately and place the reviewed matching-only copy
+at `../private/source-data/ildra-credits.csv`, with PHP read access. Do not import
+the full original assuming unmatched rows will be skipped.
+
+Open the admin page, review the complete source preview and existing register,
+confirm the backup and choose **Import Reviewed Opening Balances** only after
+explicit approval. This creates pending records only. Do not use Allocate to test
+it or send emails. Verify imported emails, pending status and no ledger/account
+balance changes. The development reference was 37 rows, £708 credit/£51 debit,
+with four unmatched rows skipped; re-evaluate against the destination accounts.
+Complete this before sending onboarding invitations. Importing never itself
+confirms email ownership or allocates money.
+
 ## 2. Preview the clear-out
 
 From the chosen web checkout:

@@ -2,6 +2,8 @@
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
+require_once dirname(__DIR__).'/app_config.php';
+
 function launchCleanupQuote(string $name): string { return '`'.str_replace('`','``',$name).'`'; }
 function launchCleanupTables(PDO $pdo): array { return $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN); }
 function launchCleanupPlan(PDO $pdo): array
@@ -93,7 +95,7 @@ function launchCleanupMain(): void
 {
     require_once dirname(__DIR__).'/db.php';
     $options=getopt('',['apply','expect-root:','expect-db:','preview-sha:','quiet-confirmed','confirm:']);
-    $alerts=[];$pdo=createPdo(require dirname(__DIR__).'/config.php',$alerts);if(!$pdo)throw new RuntimeException('Database unavailable');
+    $alerts=[];$pdo=createPdo(loadAppConfig(),$alerts);if(!$pdo)throw new RuntimeException('Database unavailable');
     $root=realpath(dirname(__DIR__));$db=(string)$pdo->query('SELECT DATABASE()')->fetchColumn();
     $preview=launchCleanupPreview($pdo);$sha=hash('sha256',json_encode([$root,$db,$preview],JSON_THROW_ON_ERROR));
     echo json_encode(['root'=>$root,'database'=>$db,'retained_users'=>$preview['plan']['retained_users'],'retained_people'=>$preview['plan']['keep_people'],'delete_counts'=>$preview['counts'],'next_member_number'=>1001,'preview_sha'=>$sha],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n";
