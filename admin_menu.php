@@ -17,7 +17,7 @@ function defaultAdminMenuItems(): array
         ['pricing_schemes', 'Pricing Schemes', 'pricing_schemes.php', 'fa-solid fa-tags'],
         ['bookings', 'Bookings', 'bookings.php', 'fa-solid fa-ticket'],
         ['finance', 'Finance', 'finance.php', 'fa-solid fa-sterling-sign'],
-        ['legacy_balances', 'Legacy Opening Balances', 'legacy_balances.php', 'fa-solid fa-coins'],
+        ['legacy_balances', 'Legacy Credit Import', 'legacy_balances.php', 'fa-solid fa-coins'],
         ['stripe_fulfilment', 'Stripe Fulfilment', 'stripe_fulfilment.php', 'fa-solid fa-money-bill-transfer'],
         ['coupons', 'Coupons', 'coupons.php', 'fa-solid fa-ticket'],
         ['email', 'Email', 'email.php', 'fa-solid fa-envelope'],
@@ -121,6 +121,7 @@ function ensureAdminMenuTable(?PDO $pdo): void
         VALUES
             (:menu_key, :label, :href, :icon_class, NULL, :display_order, 1, :required_roles, 1)
     ");
+    $legacyMenuCreated=false;
     foreach (defaultAdminMenuItems() as $item) {
         $stmt->execute([
             ':menu_key' => $item['menu_key'],
@@ -130,6 +131,7 @@ function ensureAdminMenuTable(?PDO $pdo): void
             ':display_order' => $item['display_order'],
             ':required_roles' => $item['required_roles'],
         ]);
+        if ($item['menu_key']==='legacy_balances' && $stmt->rowCount()>0) $legacyMenuCreated=true;
         // Set the initial location only when this built-in item is first created.
         // Later Menu edits (including moving it to the top level) must persist.
         if (in_array($item['menu_key'], ['tech_email', 'import_workspace', 'audit_log'], true) && $stmt->rowCount() > 0) {
@@ -146,6 +148,7 @@ function ensureAdminMenuTable(?PDO $pdo): void
         $iconUpdate = $pdo->prepare("UPDATE admin_menu_items SET icon_class=:icon WHERE menu_key=:menu_key AND (icon_class='' OR icon_class='fa-solid fa-circle')");
         $iconUpdate->execute([':icon'=>$item['icon_class'], ':menu_key'=>$item['menu_key']]);
     }
+    placeLegacyCreditImportMenu($pdo,$legacyMenuCreated);
     $pdo->exec("UPDATE admin_menu_items SET parent_id = NULL, label = 'Screen Guidance', href = 'account_intros.php' WHERE menu_key = 'help_accounts'");
     $pdo->exec("UPDATE admin_menu_items SET is_active = 0 WHERE menu_key = 'hero'");
     $pdo->exec("
@@ -154,6 +157,32 @@ function ensureAdminMenuTable(?PDO $pdo): void
         SET child.parent_id = tech.id
         WHERE child.menu_key IN ('testing_reset', 'image_folders')
     ");
+}
+
+/** Migrate the old default once; subsequent Menu edits to the renamed item persist. */
+function placeLegacyCreditImportMenu(PDO $pdo,bool $newItem=false): void
+{
+    $own=!$pdo->inTransaction();
+    try {
+        if ($own) $pdo->beginTransaction();
+        $lock=$pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?' FOR UPDATE':'';
+        $rows=$pdo->query("SELECT * FROM admin_menu_items WHERE menu_key IN ('bookings','legacy_balances') ORDER BY id".$lock)->fetchAll(PDO::FETCH_ASSOC);
+        $items=[];foreach($rows as $row)$items[$row['menu_key']]=$row;
+        $legacy=$items['legacy_balances']??null;$bookings=$items['bookings']??null;
+        if (!$legacy || !$bookings || !empty($legacy['is_deleted']) || !empty($bookings['is_deleted']) || (!$newItem && $legacy['label']!=='Legacy Opening Balances')) {
+            if ($own) $pdo->commit();return;
+        }
+        $parent=$bookings['parent_id'];$position=min(2147483646,(int)$bookings['display_order'])+1;
+        $parentWhere=$parent===null?'parent_id IS NULL':'parent_id=?';
+        $parameters=$parent===null?[]:[(int)$parent];
+        $check=$pdo->prepare("SELECT id FROM admin_menu_items WHERE $parentWhere AND id<>? AND display_order=?".$lock);
+        $check->execute([...$parameters,(int)$legacy['id'],$position]);
+        if ($check->fetchColumn()!==false) {
+            $pdo->prepare("UPDATE admin_menu_items SET display_order=display_order+1 WHERE $parentWhere AND id<>? AND display_order>=?")->execute([...$parameters,(int)$legacy['id'],$position]);
+        }
+        $pdo->prepare("UPDATE admin_menu_items SET label='Legacy Credit Import',parent_id=?,display_order=? WHERE id=?")->execute([$parent,$position,(int)$legacy['id']]);
+        if ($own) $pdo->commit();
+    } catch (Throwable $e) {if($own && $pdo->inTransaction())$pdo->rollBack();throw $e;}
 }
 
 function fetchAdminMenuItems(?PDO $pdo, bool $activeOnly = true): array

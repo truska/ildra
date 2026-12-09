@@ -528,3 +528,17 @@ must respond directly, with no redirect. Collections support matching sk_/rk_
 live/test credentials while retaining balance, fee, ledger/idempotency and recovery
 checks. Refresh old admin forms. Purchasing remains paused and opening-debit
 checkout changes remain deferred. No real payments/payouts were made in testing.
+
+
+## Standalone Legacy Credit Import — 9 December 2026
+
+Deploy the development source normally after destination backups; no SQL/schema
+migration is required. Finance hides opening ledger rows using their import
+metadata/reference, and legacy_balances.php lists them alongside its existing
+register/import preview. No financial data is moved, deleted or recalculated.
+The old default Legacy Opening Balances menu item is renamed and placed after
+Bookings under the same parent on the next normal admin menu setup; other entries
+and permissions remain. If the destination intentionally renamed/deleted this item
+already, review its Menu configuration rather than overriding that choice blindly.
+Verify the standalone link, complementary transaction lists and unchanged account
+balances. Opening-debit checkout remains deferred; this is display/menu work only.

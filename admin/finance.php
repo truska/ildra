@@ -184,7 +184,7 @@ function finance_transaction_applies_to(array $transaction, array $eventLabels, 
 }
 $sortKey = $_GET['sort'] ?? 'when';
 $sortDir = strtolower($_GET['dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
-$transactionsDisplayed = fetch_finance_transactions($pdo, 500, (string)$sortKey, strtoupper($sortDir));
+$transactionsDisplayed = fetch_finance_transactions($pdo, 500, (string)$sortKey, strtoupper($sortDir), 'current');
 $transactionEvents = fetchEvents($pdo, false); $transactionEventLabels=[];
 foreach($transactionEvents as$transactionEvent){
     $eventId=(int)$transactionEvent['id']; $eventTitle=(string)($transactionEvent['title']??('Event #'.$eventId)); $eventDate=(string)($transactionEvent['event_date']??'');
@@ -347,7 +347,7 @@ admin_layout_start('Finance', 'finance');
         <div class="small text-muted">Manage credits, balances, and transactions</div>
         <h5 class="mb-0">Finance</h5>
         <a class="small" href="stripe_fulfilment.php">Stripe Fulfilment — collections and reconciliation</a>
-        <a class="small ms-2" href="legacy_balances.php">Legacy opening balances</a>
+        <a class="small ms-2" href="legacy_balances.php">Legacy Credit Import</a>
     </div>
     <div class="finance-tabs" role="tablist" aria-label="Finance sections">
         <button class="finance-tab active" data-finance-tab="transactions" type="button" role="tab" aria-selected="true">Transactions</button>
@@ -537,7 +537,7 @@ admin_layout_start('Finance', 'finance');
         <div>
             <div class="small text-muted text-uppercase fw-bold letter-spacing-1">Transactions</div>
             <h6 class="mb-0 fw-bold">Recent finance activity</h6>
-            <div class="text-muted small">Checkouts, refunds, and adjustments are logged here.</div>
+            <div class="text-muted small">Checkouts, refunds, and adjustments are logged here. Legacy opening transactions are listed under Legacy Credit Import.</div>
         </div>
     </div>
     <form method="get" id="transaction-filter-form" class="mb-2 text-end"><input type="hidden" name="tab" value="transactions"><button class="btn btn-sm btn-outline-secondary">Filter</button> <a class="btn btn-sm btn-link" href="finance.php?tab=transactions">Clear</a></form>
@@ -595,7 +595,7 @@ admin_layout_start('Finance', 'finance');
                     </tr>
                 <?php endforeach; ?>
                 <?php if (!$transactionsDisplayed): ?>
-                    <tr><td colspan="7" class="text-muted">No transactions yet.</td></tr>
+                    <tr><td colspan="8" class="text-muted">No current transactions found.</td></tr>
                 <?php endif; ?>
             </tbody>
         </table>

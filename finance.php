@@ -149,8 +149,15 @@ function fetch_credit_balances(?PDO $pdo, int $limit = 200): array
     return $stmt->fetchAll() ?: [];
 }
 
-function fetch_finance_transactions(?PDO $pdo, int $limit = 100, string $sortKey = 'created_at', string $sortDir = 'DESC'): array
+/** Display grouping only; imported balances remain part of the complete ledger. */
+function finance_legacy_opening_predicate(): string
 {
+    return "(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(ft.metadata),ft.metadata,'{}'),'$.opening_balance')) IN ('true','1'),0)=1 OR LOWER(COALESCE(ft.reference,'')) LIKE '%legacy-opening%')";
+}
+
+function fetch_finance_transactions(?PDO $pdo, int $limit = 100, string $sortKey = 'created_at', string $sortDir = 'DESC', string $view = 'all'): array
+{
+    if (!in_array($view,['all','current','legacy'],true)) throw new InvalidArgumentException('Invalid finance transaction view.');
     if (!$pdo || !ensure_finance_tables($pdo)) {
         return [];
     }
@@ -167,15 +174,18 @@ function fetch_finance_transactions(?PDO $pdo, int $limit = 100, string $sortKey
         'created_at' => 'ft.created_at',
     ];
     $orderBy = $sortMap[$sortKey] ?? 'ft.created_at';
+    $where = $view==='all' ? '' : 'WHERE '.($view==='current'?'NOT ':'').finance_legacy_opening_predicate();
+    $limitSql = $limit>0 ? 'LIMIT :lim' : '';
 
     $stmt = $pdo->prepare("
         SELECT ft.*, u.email, u.first_name, u.last_name
         FROM finance_transactions ft
         LEFT JOIN users u ON ft.user_id = u.id
+        $where
         ORDER BY $orderBy $sortDir, ft.id $sortDir
-        LIMIT :lim
+        $limitSql
     ");
-    $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
+    if ($limit>0) $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
     $stmt->execute();
     $rows = $stmt->fetchAll() ?: [];
     foreach ($rows as &$row) {

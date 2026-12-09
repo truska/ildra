@@ -1465,3 +1465,32 @@ responses are mode-pinned; live transfers use explicit real-money confirmation.
 No credentials, purchasing setting or opening-debit checkout calculation changes.
 Deployment remains a backed-up live pull and read-only verification, with no real
 payout or payment used as a smoke test. See the linked release for isolated tests.
+
+
+## Legacy Credit Import menu and transaction grouping — 9 December 2026
+
+Finance → Transactions excludes imported opening transactions. Classification uses
+metadata.opening_balance (true/1), with a case-insensitive legacy-opening reference
+match for older records. It does not depend on transaction type or date, so ordinary
+manual credits/debits remain visible and future allocations stay grouped correctly.
+The predicate applies before the main list's recent-row limit. No ledger rows,
+account balances or import/allocation states are changed by this display grouping.
+
+Legacy Credit Import is a standalone menu/page (legacy_balances.php), using the
+existing import/register permissions and handlers. It retains the full pending/
+allocated register and source preview, and adds a sortable/filterable paginated
+list of all matching opening ledger transactions. No extra Finance tab is added.
+The existing Finance shortcut points to this page with the updated name.
+
+On first normal admin menu setup, the old default Legacy Opening Balances item is
+renamed Legacy Credit Import and moved immediately after Bookings under the same
+parent. A colliding following order is shifted while relative order is preserved.
+Other Finance items/dividers, permissions and later edits to the renamed item stay
+intact. New menu items receive that placement when created. Deleted menu items are
+not revived. No environment-specific menu IDs or date cutoffs are hard-coded.
+
+`php scripts/tests/legacy_finance_view.php` uses temporary MariaDB financial tables
+and in-memory menu fixtures: grouping, malformed/null JSON, large imports/limit
+ordering, unchanged ledger/balances, standalone view and idempotent menu placement.
+`php scripts/tests/admin_menu_dividers.php` verifies existing role/divider behaviour.
+No real imports, allocations or emails are performed by the tests.
