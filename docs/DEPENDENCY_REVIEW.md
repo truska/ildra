@@ -88,3 +88,12 @@ preserving bank payout amount/source-balance checks and idempotent retry with
 the existing conservative 23-hour uncertain-request stop. No SDK/runtime
 addition, credential update or actual payment/payout was used. See
 LAUNCH_REDIRECTS_AND_COLLECTIONS.md for mode-pinned ledger and read-only rollout.
+
+
+## Stripe Checkout PaymentIntent description — 9 December 2026
+
+Reviewed https://docs.stripe.com/api/checkout/sessions/create for Checkout's
+payment_intent_data parameters. New basket sessions supply the description from
+saved purchase details and reference, with no SDK/dependency change. Mocked
+requests cover membership/logbook/event/mixed purchases and nested form encoding;
+no actual Stripe session, payment or email was created.

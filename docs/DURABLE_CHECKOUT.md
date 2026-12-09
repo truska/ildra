@@ -162,3 +162,25 @@ no database migration or production credential changes are required.
 mismatches and invalid/missing values without database/provider calls. The full
 durable checkout fixture now uses `rk_test_`; the independent concurrency
 fixture retains `sk_test_` coverage.
+
+
+## Stripe PaymentIntent purchase description — 9 December 2026
+
+New basket Checkout Session requests populate payment_intent_data[description]
+from the already-saved immutable purchase snapshot. The booking reference comes
+first, followed by membership year/person/type, logbook year/horse or event title
+and saved rider/horse names. Mixed baskets retain their separate item summaries.
+Missing names use available saved metadata or a product-only label; descriptions
+never depend on current browser basket contents or later catalogue/record edits.
+Whitespace/control characters are cleaned and descriptions are bounded to 500
+UTF-8 characters, retaining the booking reference. Other PaymentIntent parameters
+are preserved. Amounts, fulfilment, fees, credits, receipts and purchasing settings
+are unchanged. No migration or update to existing Stripe payments is performed.
+
+`php scripts/tests/checkout_description.php` checks formatting/fallbacks/Unicode
+without a database or provider. The durable checkout regression additionally
+captures mocked Checkout creation for memberships, logbooks, events and mixed
+baskets, checking saved snapshot provenance and the actual bracketed request
+encoding. Fulfilment/concurrency checks remain isolated; no payments/emails sent.
+Deploy the source normally after backup with git pull --ff-only and verify served
+PHP readability (664). This affects newly created basket checkouts only.

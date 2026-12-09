@@ -315,10 +315,51 @@ function basketCheckoutDispatch(PDO $pdo,string $id,?callable $send=null): void
     }
 }
 
+/** Plain-text PaymentIntent description built only from the immutable purchase snapshot. */
+function basketCheckoutDescription(array $snapshot): string
+{
+    $text=static function(mixed ...$values): string {
+        foreach ($values as $value) {
+            if (!is_scalar($value)) continue;
+            $value=trim(preg_replace('/[\x00-\x1F\x7F\s]+/u',' ',(string)$value) ?? '');
+            if ($value!=='') return $value;
+        }
+        return '';
+    };
+    $details=[];
+    foreach ($snapshot['items']??[] as $index=>$item) {
+        $meta=is_array($item['metadata']??null)?$item['metadata']:[];
+        $product=$snapshot['products'][$index]??[];
+        $kind=$product['kind']??$item['booking_type']??'ride';
+        if ($kind==='membership') {
+            $year=$text($product['year']??null,$item['membership_year']??null,$meta['membership_year']??null);
+            $person=$text($item['member_name']??null,$meta['member_name']??null,$item['rider_name']??null,$meta['rider_name']??null);
+            $category=$text($item['membership_name']??null,$meta['membership_name']??null);
+            $label='Membership'.($year!==''?' '.$year:'');
+            if ($person!=='') $label.=': '.$person.($category!==''?' ('.$category.')':'');
+            elseif ($category!=='') $label.=': '.$category;
+        } elseif ($kind==='horse_logbook') {
+            $year=$text($product['year']??null,$item['logbook_year']??null,$meta['logbook_year']??null);
+            $horse=$text($item['horse_name']??null,$meta['horse_name']??null);
+            $label='Logbook'.($year!==''?' '.$year:'').($horse!==''?': '.$horse:'');
+        } else {
+            $title=$text($item['event_title']??null,$meta['event_title']??null,'Event entry');
+            $rider=$text($item['rider_name']??null,$meta['rider_name']??null);
+            $horse=$text($item['horse_name']??null,$meta['horse_name']??null);
+            $names=array_filter([$rider,$horse],static fn($name)=>$name!=='');
+            $label='Event: '.$title.($names?' ('.implode(' / ',$names).')':'');
+        }
+        $details[]=$label;
+    }
+    $description=$text($snapshot['booking_ref']??'').($details?' | '.implode('; ',$details):' | Purchase');
+    return mb_strlen($description,'UTF-8')>500 ? mb_substr($description,0,497,'UTF-8').'...' : $description;
+}
+
 function basketCheckoutStart(PDO $pdo,array $stripe,array $data,array $params,?callable $api=null): array
 {
     $snapshot=basketCheckoutCreate($pdo,$stripe,$data);
     $id=$snapshot['id'];
+    $params['payment_intent_data']['description']=basketCheckoutDescription($snapshot['payload']);
     $params['client_reference_id']=$id;
     $params['metadata']=array_replace($params['metadata']??[],['basket_checkout_id'=>$id,'basket_checkout_sha'=>$snapshot['hash'],'booking_ref'=>$snapshot['payload']['booking_ref'],'user_id'=>(string)$snapshot['payload']['user_id']]);
     $amount=0;foreach ($params['line_items']??[] as $item) $amount+=(int)$item['price_data']['unit_amount']*(int)($item['quantity']??1);

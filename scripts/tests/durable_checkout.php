@@ -9,6 +9,7 @@ require dirname(__DIR__,2).'/coupons.php';
 require dirname(__DIR__,2).'/stripe.php';
 require dirname(__DIR__,2).'/checkout_fulfilment.php';
 require __DIR__.'/durable_checkout_modes.php';
+require __DIR__.'/checkout_description.php';
 date_default_timezone_set('Europe/London');
 function durableCheck(bool $ok,string $message): void { if (!$ok) throw new RuntimeException($message); }
 function durableReject(callable $operation,string $message): void {try{$operation();}catch(Throwable $e){return;}throw new RuntimeException($message);}
@@ -42,13 +43,20 @@ $pdo->exec("UPDATE site_settings SET setting_value='1001' WHERE setting_key IN (
 $year=membership_purchase_year(getSiteSettings($pdo));
 $stripe=['secret_key'=>'rk_test_mock','publishable_key'=>'pk_test_mock','currency'=>'gbp','webhook_secret'=>'whsec_mock'];
 $sessions=[];$created=0;$calls=[];
-$api=function(string $method,string $path,array $params=[],array $headers=[]) use (&$sessions,&$created,&$calls): array {
+$api=function(string $method,string $path,array $params=[],array $headers=[]) use (&$sessions,&$created,&$calls,$pdo): array {
     $calls[]=[$method,$path];
     if ($method==='POST') {
         durableCheck(str_starts_with($headers[0]??'','Idempotency-Key: basket-checkout-'),'Stable Stripe creation idempotency key');
+        $saved=basketCheckoutRow($pdo,'SELECT payload FROM basket_checkouts WHERE id=?',[$params['client_reference_id']]);
+        durableCheck($saved!==null,'Purchase saved before Stripe create');
+        $purchase=json_decode($saved['payload'],true,512,JSON_THROW_ON_ERROR);
+        durableCheck(($params['payment_intent_data']['description']??'')===basketCheckoutDescription($purchase),'PaymentIntent description uses saved purchase');
+        durableCheck(($params['payment_intent_data']['metadata']['fixture']??'')==='keep','Other PaymentIntent parameters retained');
+        parse_str(http_build_query($params),$encoded);
+        durableCheck($encoded['payment_intent_data']['description']===$params['payment_intent_data']['description'],'Stripe form encodes payment_intent_data[description]');
         $id='cs_test_fixture'.(++$created);
         $amount=array_sum(array_map(static fn($i)=>(int)$i['price_data']['unit_amount']*(int)($i['quantity']??1),$params['line_items']));
-        $sessions[$id]=['id'=>$id,'status'=>'open','payment_status'=>'unpaid','mode'=>'payment','livemode'=>false,'amount_total'=>$amount,'currency'=>'gbp','client_reference_id'=>$params['client_reference_id'],'metadata'=>$params['metadata'],'payment_intent'=>'pi_fixture'.$created,'url'=>'https://checkout.stripe.com/fixture'];
+        $sessions[$id]=['id'=>$id,'status'=>'open','payment_status'=>'unpaid','mode'=>'payment','livemode'=>false,'amount_total'=>$amount,'currency'=>'gbp','client_reference_id'=>$params['client_reference_id'],'metadata'=>$params['metadata'],'payment_intent'=>'pi_fixture'.$created,'url'=>'https://checkout.stripe.com/fixture','fixture_description'=>$params['payment_intent_data']['description']];
         return ['ok'=>true,'data'=>$sessions[$id]];
     }
     if (str_starts_with($path,'/v1/checkout/sessions/')) return ['ok'=>true,'data'=>$sessions[basename($path)]];
@@ -59,13 +67,26 @@ function durableData(array $items,int $credit=0,string $coupon='',int $discount=
     return ['booking_ref'=>'BK-'.strtoupper(bin2hex(random_bytes(6))),'user_id'=>900001,'contact_name'=>'Fixture Buyer','contact_email'=>'fixture@example.invalid','contact_phone'=>'','basket'=>$items,'total'=>$total/100,'coupon_code'=>$coupon,'coupon_discount'=>$discount/100,'credit_to_use'=>$credit/100,'payment_due'=>($total-$credit)/100];
 }
 function durableStart(PDO $pdo,array $stripe,array $data,callable $api): array {
-    return basketCheckoutStart($pdo,$stripe,$data,['line_items'=>[['price_data'=>['unit_amount'=>basketCheckoutPence($data['payment_due']),'currency'=>'gbp','product_data'=>['name'=>'Fixture']],'quantity'=>1]]],$api);
+    return basketCheckoutStart($pdo,$stripe,$data,['payment_intent_data'=>['description'=>'Caller text must be replaced','metadata'=>['fixture'=>'keep']],'line_items'=>[['price_data'=>['unit_amount'=>basketCheckoutPence($data['payment_due']),'currency'=>'gbp','product_data'=>['name'=>'Fixture']],'quantity'=>1]]],$api);
 }
 $items=[['booking_type'=>'ride','event_id'=>999999,'event_title'=>'Fixture Ride','price'=>50,'metadata'=>['rider_name'=>'Fixture Rider','horse_name'=>'Fixture Horse','is_late_entry'=>true]],['booking_type'=>'membership','member_id'=>900001,'membership_type_id'=>900001,'membership_year'=>$year,'price'=>20],['booking_type'=>'horse_logbook','horse_id'=>900001,'logbook_type_id'=>$logbook,'logbook_year'=>$year,'price'=>10]];
 $pdo->exec("INSERT INTO user_credits(user_id,balance) VALUES(900001,10)");
 $pdo->exec("INSERT INTO coupons(id,code,title,amount,valid_from,valid_until,usage_limit,per_person_limit,status,created_at,updated_at) VALUES(900001,'FIXTURE','Fixture coupon',5,'2020-01-01','2099-01-01',1,1,'active',NOW(),NOW())");
+$descriptionMember=['booking_type'=>'membership','member_id'=>900001,'membership_type_id'=>900001,'membership_year'=>$year,'price'=>20,'member_name'=>'Jane Example','membership_name'=>'Adult Annual'];
+$descriptionHorse=['booking_type'=>'horse_logbook','horse_id'=>900001,'logbook_type_id'=>$logbook,'logbook_year'=>$year,'price'=>10,'horse_name'=>'Starlight'];
+$descriptionEvent=['booking_type'=>'ride','price'=>5,'event_title'=>'Autumn Ride','metadata'=>['rider_name'=>'Jane Example','horse_name'=>'Starlight']];
+foreach ([
+    [[$descriptionMember],'Membership '.$year.': Jane Example (Adult Annual)'],
+    [[$descriptionHorse],'Logbook '.$year.': Starlight'],
+    [[$descriptionEvent],'Event: Autumn Ride (Jane Example / Starlight)'],
+    [[$descriptionMember,$descriptionHorse,$descriptionEvent],'Membership '.$year.': Jane Example (Adult Annual); Logbook '.$year.': Starlight; Event: Autumn Ride (Jane Example / Starlight)'],
+] as [$caseItems,$expected]) {
+    $caseData=durableData($caseItems);$case=durableStart($pdo,$stripe,$caseData,$api);
+    durableCheck($case['session']['fixture_description']===$caseData['booking_ref'].' | '.$expected,'Mocked Stripe receives correct purchase description');
+    $caseId=$case['session']['id'];$sessions[$caseId]['status']='expired';basketCheckoutExpire($pdo,$stripe,$caseId,$api);
+}
 $data=durableData($items,1000,'FIXTURE',500);$started=durableStart($pdo,$stripe,$data,$api);$id=$started['checkout_id'];$sid=$started['session']['id'];
-durableCheck($pdo->query('SELECT state FROM basket_checkouts')->fetchColumn()==='ready','Durable snapshot before redirect');
+durableCheck(basketCheckoutRow($pdo,'SELECT state FROM basket_checkouts WHERE id=?',[$id])['state']==='ready','Durable snapshot before redirect');
 durableCheck((int)$pdo->query('SELECT COUNT(*) FROM bookings')->fetchColumn()===0,'No booking before payment');
 durableReject(fn()=>durableStart($pdo,$stripe,$data,$api),'Pending membership/credit must not be charged again');
 // No browser session or login exists in this test. Completed alone is insufficient.
