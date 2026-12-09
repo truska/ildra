@@ -17,33 +17,15 @@ if (!defined('ILDRA_EMAIL_SMTP_PASSWORD')) {
     define('ILDRA_EMAIL_SMTP_PASSWORD', '');
 }
 
-$serverName = strtolower((string)($_SERVER['SERVER_NAME'] ?? ''));
-$httpHost = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
-$isLocal = $serverName === 'localhost'
-    || $serverName === '127.0.0.1'
-    || $httpHost === 'localhost'
-    || $httpHost === '127.0.0.1'
-    || $httpHost === 'localhost:8888'
-    || $httpHost === '127.0.0.1:8888'
-    || PHP_SAPI === 'cli';
-
-$dbConfig = $isLocal
-    ? [
-        'host' => '127.0.0.1',
-        'port' => '8889',
-        'name' => '',
-        'user' => '',
-        'pass' => '',
-        'charset' => 'utf8mb4',
-    ]
-    : [
-        'host' => '127.0.0.1',
-        'port' => '3306',
-        'name' => '',
-        'user' => '',
-        'pass' => '',
-        'charset' => 'utf8mb4',
-    ];
+// Set these once for this installation. Do not branch on HTTP host or PHP SAPI.
+$dbConfig = [
+    'host' => '127.0.0.1',
+    'port' => '3306',
+    'name' => '',
+    'user' => '',
+    'pass' => '',
+    'charset' => 'utf8mb4',
+];
 
 return [
     'db' => $dbConfig,

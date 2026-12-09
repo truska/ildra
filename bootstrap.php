@@ -98,8 +98,7 @@ $alerts = $_SESSION['flash_alerts'] ?? [];
 $successMessage = $_SESSION['flash_success'] ?? null;
 unset($_SESSION['flash_alerts'], $_SESSION['flash_success']);
 
-// Prefer configuration stored outside the web root, while keeping existing
-// installations working until their configuration has been moved there.
+// HTTP and CLI use the same private installation configuration.
 require_once __DIR__ . '/app_config.php';
 $config = loadAppConfig();
 // Optional: load private stripe overrides if present (not committed to git).

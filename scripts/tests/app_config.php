@@ -11,7 +11,9 @@ $private = $dir . '/private/config.php';
 try {
     file_put_contents($root . '/config.php', '<?php $GLOBALS["rootConfigReads"]++; return ["db"=>["name"=>"fallback-fixture"]];');
     $GLOBALS['rootConfigReads'] = 0;
-    configCheck(loadAppConfig($root)['db']['name'] === 'fallback-fixture', 'Absent private config falls back');
+    $failed = false;
+    try { loadAppConfig($root); } catch (RuntimeException $e) { $failed = true; }
+    configCheck($failed && $GLOBALS['rootConfigReads'] === 0, 'Missing private config stops without loading public root config');
     file_put_contents($private, '<?php return ["db"=>["name"=>"private-fixture"]];');
     configCheck(loadAppConfig($root)['db']['name'] === 'private-fixture', 'Private config wins');
     $reads = $GLOBALS['rootConfigReads'];
@@ -30,6 +32,14 @@ try {
         file_put_contents($fixture, '<?php require ' . var_export(dirname(__DIR__, 2) . '/app_config.php', true) . '; function createPdo($config, &$alerts) { if (!is_array($config)) exit(3); return null; } $alerts=[]; try {' . str_replace('loadAppConfig()', 'loadAppConfig(' . var_export($root, true) . ')', $match[0]) . '} catch (RuntimeException $e) { exit(42); } exit(4);');
         exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($fixture), $output, $status);
         configCheck($status === 42, $name . ' stops on connection failure');
+    }
+    // All repository entry points must use the shared loader, including test tools.
+    $web = dirname(__DIR__, 2);
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($web . '/scripts'));
+    foreach ($files as $file) {
+        if ($file->getExtension() !== 'php' || $file->getPathname() === __FILE__) continue;
+        $text = file_get_contents($file->getPathname());
+        configCheck(!preg_match("~(?:require|include)(?:_once)?\\s+[^;\\n]*config[.]php~", str_replace('app_config.php', 'shared_loader', $text)), 'Direct configuration load: ' . $file->getFilename());
     }
     $bootstrap = file_get_contents(dirname(__DIR__, 2) . '/bootstrap.php');
     configCheck(str_contains($bootstrap, '$config = loadAppConfig();'), 'Website shares loader');

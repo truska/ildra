@@ -85,13 +85,18 @@ If ownership is mixed, tools behave unpredictably and setup drifts over time.
 
 ## 5. Config Standard
 
-Each site should have:
+Each installation defines its database once in `../private/config.php`, outside
+Git and the web root. Every website, webhook, cron, migration and database-backed
+test entry point uses `loadAppConfig()` from `app_config.php`. Missing, unreadable
+or invalid private configuration fails closed; there is no public-root fallback
+and connection failures never select another database.
 
-- `config.php`
-- `config.example.php`
-- private overrides in `../private` where needed
-
-Secrets should not be hardcoded in multiple places unless there is a deliberate operational reason.
+Do not select database credentials using HTTP hostnames, request headers or
+`PHP_SAPI`. CLI and web requests must use the same database settings on a given
+installation. Development and live each keep their own private credentials.
+`config.example.php` contains one credential-free database template. An untracked
+root `config.php` may remain as a compatibility shim to the private file, with no
+credentials of its own. Do not copy private configurations between environments.
 
 ## 6. Workspace Standard
 

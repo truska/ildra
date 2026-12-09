@@ -1,10 +1,11 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__).'/import_horses.php';
 function horseCheck(bool $ok,string $why):void{if(!$ok)throw new RuntimeException($why);}
 function horseReject(callable $operation,string $why):void{try{$operation();}catch(RuntimeException $e){return;}throw new LogicException($why);}
-$a=[];$pdo=createPdo(require dirname(__DIR__,3).'/private/config.php',$a);if(!$pdo)throw new RuntimeException('Database unavailable.');
+$a=[];$pdo=createPdo(loadAppConfig(),$a);if(!$pdo)throw new RuntimeException('Database unavailable.');
 foreach(['users','horses','horse_logbook_purchases'] as $table){
     $pdo->exec("CREATE TEMPORARY TABLE horse_fixture_seed LIKE `$table`");$pdo->exec("CREATE TEMPORARY TABLE `$table` LIKE horse_fixture_seed");$pdo->exec('DROP TEMPORARY TABLE horse_fixture_seed');
     horseCheck(str_contains($pdo->query("SHOW CREATE TABLE `$table`")->fetch(PDO::FETCH_NUM)[1],'CREATE TEMPORARY TABLE'),'Unshadowed import table');

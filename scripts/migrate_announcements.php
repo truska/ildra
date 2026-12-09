@@ -1,10 +1,11 @@
 <?php
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require_once __DIR__ . '/../app_config.php';
 require dirname(__DIR__) . '/db.php';
 require dirname(__DIR__) . '/cms.php';
 $root = dirname(__DIR__);
-$config = require is_file($root . '/../private/config.php') ? $root . '/../private/config.php' : $root . '/config.php';
+$config = loadAppConfig();
 $alerts = [];
 $pdo = createPdo($config, $alerts);
 if (!$pdo) { fwrite(STDERR, "Database connection unavailable.\n"); exit(1); }

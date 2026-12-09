@@ -2,12 +2,13 @@
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
 date_default_timezone_set('Europe/London');
+require_once __DIR__ . '/../app_config.php';
 require dirname(__DIR__).'/db.php';
 require dirname(__DIR__).'/helpers.php';
 require dirname(__DIR__).'/cms.php';
 require dirname(__DIR__).'/ride_pricing_migration.php';
 $options=getopt('', ['scheme-id:','apply','expect-sha:']);
-$config=require dirname(__DIR__).'/config.php';$alerts=[];$pdo=createPdo($config,$alerts);
+$config=loadAppConfig();$alerts=[];$pdo=createPdo($config,$alerts);
 if(!$pdo){fwrite(STDERR,"Database unavailable.\n");exit(1);}
 try {
     $id=(int)($options['scheme-id']??0);

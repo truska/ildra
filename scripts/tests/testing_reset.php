@@ -1,9 +1,10 @@
 <?php
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__, 2) . '/db.php';
 require dirname(__DIR__, 2) . '/testing_reset.php';
-$c=require dirname(__DIR__, 3) . '/private/config.php';$a=[];$p=createPdo($c,$a);
+$c=loadAppConfig();$a=[];$p=createPdo($c,$a);
 $tables=array_unique(array_merge(testingResetTables(false),['users','people','site_settings']));
 $existing=$p->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
 foreach($tables as $t) if(in_array($t,$existing,true)) $p->exec("CREATE TEMPORARY TABLE `$t` AS SELECT * FROM `$t`");

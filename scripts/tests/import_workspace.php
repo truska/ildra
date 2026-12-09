@@ -1,11 +1,12 @@
 <?php
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__, 2) . '/db.php';
 require dirname(__DIR__, 2) . '/import_workspace.php';
 require dirname(__DIR__, 2) . '/auth.php';
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
-$config = require dirname(__DIR__, 3) . '/private/config.php';
+$config = loadAppConfig();
 $alerts=[]; $pdo=createPdo($config,$alerts);
 check($pdo instanceof PDO, 'Database unavailable');
 $tables=$pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);

@@ -1,11 +1,12 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__,2).'/db.php';
 require dirname(__DIR__,2).'/cms.php';
 require dirname(__DIR__,2).'/old_image_library.php';
 require dirname(__DIR__,2).'/media_batches.php';
-$alerts=[];$pdo=createPdo(require dirname(__DIR__,3).'/private/config.php',$alerts);
+$alerts=[];$pdo=createPdo(loadAppConfig(),$alerts);
 if(!$pdo)throw new RuntimeException('Database unavailable');
 $root=sys_get_temp_dir().'/old-library-test-'.bin2hex(random_bytes(5));
 define('OLD_LIBRARY_TEST_ROOT',$root);define('OLD_LIBRARY_TEST_THUMBS',$root.'/thumb');

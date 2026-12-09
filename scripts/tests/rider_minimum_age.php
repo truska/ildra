@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__, 2) . '/db.php';
 require dirname(__DIR__, 2) . '/cms.php';
 function ageCheck(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
@@ -13,7 +14,7 @@ foreach (['2026-11-26', '2021-02-29', 'invalid'] as $dob) ageCheck(rider_birth_d
 ageCheck(rider_birth_date_error('2020-02-29', new DateTimeImmutable('2025-02-28')) === $message, 'Leap birthday prematurely accepted');
 ageCheck(rider_birth_date_error('2020-02-29', new DateTimeImmutable('2025-03-01')) === null, 'Leap birthday rejected');
 $alerts = [];
-$pdo = createPdo(require dirname(__DIR__, 2) . '/config.php', $alerts);
+$pdo = createPdo(loadAppConfig(), $alerts);
 if (!$pdo) throw new RuntimeException('Database unavailable.');
 // All application tables are shadowed with empty connection-local fixtures.
 foreach ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $table) {

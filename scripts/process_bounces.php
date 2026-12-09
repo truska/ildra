@@ -4,7 +4,7 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 
-require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../app_config.php';
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../helpers.php';
 require_once __DIR__ . '/../cms.php';
@@ -74,7 +74,7 @@ function bounce_create_folder($imap, array $mailbox, string $folder): void
     @imap_createmailbox($imap, $encoded);
 }
 
-$config = require __DIR__ . '/../config.php';
+$config = loadAppConfig();
 $alerts = [];
 $pdo = createPdo($config, $alerts);
 if (!$pdo) {

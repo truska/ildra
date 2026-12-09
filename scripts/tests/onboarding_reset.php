@@ -1,12 +1,13 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__,2).'/db.php';
 require dirname(__DIR__,2).'/auth.php';
 require dirname(__DIR__,2).'/onboarding_reset.php';
 function resetCheck(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 function resetReject(callable $action,string $message):void{try{$action();}catch(RuntimeException $e){return;}throw new LogicException($message);}
-$a=[];$pdo=createPdo(require dirname(__DIR__,2).'/config.php',$a);if(!$pdo)throw new RuntimeException('Database unavailable');
+$a=[];$pdo=createPdo(loadAppConfig(),$a);if(!$pdo)throw new RuntimeException('Database unavailable');
 $tables=$pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
 foreach($tables as $table){$q=str_replace('`','``',$table);$pdo->exec("CREATE TEMPORARY TABLE onboarding_reset_seed LIKE `$q`");$pdo->exec("INSERT INTO onboarding_reset_seed SELECT * FROM `$q`");$pdo->exec("CREATE TEMPORARY TABLE `$q` LIKE onboarding_reset_seed");$pdo->exec("INSERT INTO `$q` SELECT * FROM onboarding_reset_seed");$pdo->exec('DROP TEMPORARY TABLE onboarding_reset_seed');resetCheck(str_contains($pdo->query("SHOW CREATE TABLE `$q`")->fetch(PDO::FETCH_NUM)[1],'CREATE TEMPORARY TABLE'),'Unsafe fixture table');}
 $config=importWorkspaceConfig();$keep=(int)$config['protected_user_id'];$actor=['id'=>$keep,'role'=>'developer'];$host='dev-ildra.witecanvas.com:28086';

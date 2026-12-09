@@ -2,11 +2,12 @@
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
+require_once __DIR__ . '/../../app_config.php';
 require_once dirname(__DIR__, 2) . '/db.php';
 require_once dirname(__DIR__, 2) . '/helpers.php';
 require_once dirname(__DIR__, 2) . '/help_support.php';
 $alerts = [];
-$pdo = createPdo(require dirname(__DIR__, 2) . '/config.php', $alerts);
+$pdo = createPdo(loadAppConfig(), $alerts);
 if (!$pdo) throw new RuntimeException('Database unavailable.');
 // All writes, including default seeding, are confined to temporary tables.
 foreach (['account_intro_modals', 'help_groups', 'help_articles'] as $table) {

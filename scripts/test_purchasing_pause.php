@@ -2,6 +2,7 @@
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
+require_once __DIR__ . '/../app_config.php';
 require __DIR__.'/../purchasing.php';
 function checkPause(bool $ok, string $description): void {
     if (!$ok) throw new RuntimeException($description);
@@ -25,7 +26,7 @@ echo "Purchasing pause role and timer checks passed.\n";
 
 if (in_array('--mysql', $argv, true)) {
     require __DIR__.'/../cms.php';
-    $config = require __DIR__.'/../config.php'; $db = $config['db'];
+    $config = loadAppConfig(); $db = $config['db'];
     $pdo = new PDO('mysql:host='.$db['host'].';port='.($db['port']??3306).';dbname='.$db['name'].';charset=utf8mb4', $db['user'], $db['pass'], [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
     // Temporary names shadow real tables for this connection only.
     $pdo->exec("CREATE TEMPORARY TABLE site_settings(setting_key VARCHAR(190) PRIMARY KEY,setting_value TEXT,updated_at DATETIME)");

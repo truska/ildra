@@ -1,9 +1,10 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__,2).'/db.php';require dirname(__DIR__,2).'/helpers.php';require dirname(__DIR__,2).'/cms.php';
 function renewalDetailsCheck(bool $ok,string $why):void{if(!$ok)throw new RuntimeException($why);}
-$a=[];$pdo=createPdo(require dirname(__DIR__,2).'/config.php',$a);renewalDetailsCheck($pdo instanceof PDO,'Database unavailable');
+$a=[];$pdo=createPdo(loadAppConfig(),$a);renewalDetailsCheck($pdo instanceof PDO,'Database unavailable');
 foreach(['horses','horse_qualifications','site_settings'] as $table){$schema=$pdo->query("SHOW CREATE TABLE `$table`")->fetch(PDO::FETCH_NUM)[1];$pdo->exec(str_replace('CREATE TABLE','CREATE TEMPORARY TABLE',$schema));renewalDetailsCheck(str_contains($pdo->query("SHOW CREATE TABLE `$table`")->fetch(PDO::FETCH_NUM)[1],'CREATE TEMPORARY TABLE'),'Unsafe test table');}
 ensureHorsesTables($pdo);$horseQualifications=fetchHorseQualifications($pdo);$qualification=(int)$horseQualifications[0]['id'];
 $pdo->exec("INSERT INTO horses (id,owner_user_id,name) VALUES (1999101,2,'Imported horse')");

@@ -28,9 +28,9 @@ Do not change site content/settings as part of cleanup.
 
 ## Production CLI configuration correction — 9 December 2026
 
-Website bootstrap and the cleanup, user/People import, horse import and migration
-schema preparer now share `loadAppConfig()` in `app_config.php`. It selects
-`../private/config.php` when present, otherwise root `config.php`. Selection is
+All repository database entry points, including website bootstrap, webhooks, cron,
+migrations and database-backed tests now share `loadAppConfig()` in `app_config.php`. It selects
+`../private/config.php` only. Missing private configuration fails closed. Selection is
 identical under CLI and HTTP. Invalid/unreadable private configuration and failed
 connections stop execution; there is no retry against another configuration.
 Deploy the committed correction with `git pull --ff-only` before any destination

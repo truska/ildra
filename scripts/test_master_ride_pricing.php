@@ -2,6 +2,7 @@
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
 date_default_timezone_set('Europe/London');
+require_once __DIR__ . '/../app_config.php';
 require dirname(__DIR__).'/db.php';
 require dirname(__DIR__).'/helpers.php';
 require dirname(__DIR__).'/cms.php';
@@ -43,7 +44,7 @@ rideCheck(!$publicLate($publicFuture),'Public route offered late entry before no
 $late=$publicFuture;$late['entry_open_at']=date('Y-m-d H:i:s',time()-7200);$late['entry_close_at']=date('Y-m-d H:i:s',time()-1800);$late['late_entry_open_at']=date('Y-m-d H:i:s',time()-900);
 rideCheck($publicLate($late),'Public route refused a valid late-entry window');
 
-$config=require dirname(__DIR__).'/config.php';$db=$config['db'];
+$config=loadAppConfig();$db=$config['db'];
 $pdo=new RidePricingTestPDO('mysql:host='.$db['host'].';port='.($db['port']??3306).';dbname='.$db['name'].';charset=utf8mb4',$db['user'],$db['pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_STATEMENT_CLASS=>[LoggedPDOStatement::class,[]]]);
 foreach(['pricing_schemes','pricing_scheme_rows','pricing_scheme_event_types','event_types','event_pricing_rows','events'] as $table){
     $definition=$pdo->query('SHOW CREATE TABLE '.$table)->fetch(PDO::FETCH_NUM)[1];

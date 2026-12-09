@@ -2,10 +2,11 @@
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__, 2) . '/db.php';
 require dirname(__DIR__, 2) . '/helpers.php';
 require dirname(__DIR__, 2) . '/cms.php';
-$config = require dirname(__DIR__, 2) . '/config.php';
+$config = loadAppConfig();
 $alerts = [];
 $pdo = createPdo($config, $alerts);
 if (!$pdo) throw new RuntimeException('Database unavailable.');

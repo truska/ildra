@@ -1,8 +1,9 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+require_once __DIR__ . '/../app_config.php';
 require dirname(__DIR__).'/db.php';require dirname(__DIR__).'/auth.php';
-$config=require dirname(__DIR__).'/config.php';$db=$config['db'];
+$config=loadAppConfig();$db=$config['db'];
 class AuthAppSecurityTestPDO extends PDO {
     public bool $failMutation=false;
     public function __construct(array $db){parent::__construct('mysql:host='.$db['host'].';port='.($db['port']??3306).';dbname='.$db['name'].';charset=utf8mb4',$db['user'],$db['pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);}

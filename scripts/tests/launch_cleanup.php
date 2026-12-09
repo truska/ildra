@@ -1,10 +1,11 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__,2).'/db.php';
 require dirname(__DIR__).'/launch_cleanup.php';
 function cleanupCheck(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
-$a=[];$pdo=createPdo(require dirname(__DIR__,2).'/config.php',$a);cleanupCheck($pdo instanceof PDO,'Database unavailable');
+$a=[];$pdo=createPdo(loadAppConfig(),$a);cleanupCheck($pdo instanceof PDO,'Database unavailable');
 $tables=launchCleanupTables($pdo);
 // Every table is shadowed before any mutation. Real application data is read only.
 foreach($tables as $t){$q=launchCleanupQuote($t);$pdo->exec('CREATE TEMPORARY TABLE cleanup_fixture_seed LIKE '.$q);$pdo->exec('INSERT INTO cleanup_fixture_seed SELECT * FROM '.$q);$pdo->exec('CREATE TEMPORARY TABLE '.$q.' LIKE cleanup_fixture_seed');$pdo->exec('INSERT INTO '.$q.' SELECT * FROM cleanup_fixture_seed');$pdo->exec('DROP TEMPORARY TABLE cleanup_fixture_seed');}

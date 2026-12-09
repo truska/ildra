@@ -465,3 +465,26 @@ shows the original class and total. The event-type identity guard is retained.
 Checks: `php scripts/tests/attendee_ticket_additions.php`,
 `php scripts/test_master_ride_pricing.php --render-fixture`,
 `node scripts/tests/master_ride_pricing.cjs`, and attendee-menu/ride-entry regressions.
+
+## Single private database configuration — 9 December 2026
+
+All database entry points now use `app_config.php` → `../private/config.php`.
+The public-root fallback has been removed. Before deploying, verify the destination
+private file exists and defines one database array, with no hostname/HTTP-header
+or `PHP_SAPI` selection. Back up that private file before a local configuration
+correction; preserve the destination website's actual settings, never development
+credentials. An old root config may be kept only as a credential-free forwarding
+shim. The repository example now contains a single database template.
+
+Development's private file was normalized to its existing website database
+settings after a successful CLI connection check; a mode-600 private before-image
+was retained. No database rows were changed by that configuration edit. Live's
+private file is independent and must be inspected there. Pull reusable source
+with `git pull --ff-only`; do not modify shared PHP source on live.
+
+Check credentials privately without printing them. Verify the web and CLI select
+the same database and that destination pins match before proceeding. Run
+`php scripts/tests/app_config.php` for isolated missing/invalid-config and
+connection-failure tests. Run `php scripts/launch_cleanup.php` only in preview
+mode, then stop for review as required by GO_LIVE_RUNBOOK.md. Never use a real
+import, cleanup, bounce fetch or webhook event as a deployment smoke test.

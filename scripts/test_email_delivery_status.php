@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+require_once __DIR__ . '/../app_config.php';
 require_once dirname(__DIR__).'/email.php';
 require_once dirname(__DIR__).'/email_ses_feedback.php';
 require_once dirname(__DIR__).'/views/email_delivery_panel.php';
@@ -38,7 +39,7 @@ $unsafe=$rows;$unsafe[0]['detail']='<script>alert(1)</script>';ob_start();emailD
 deliveryCheck(emailDeliverySmtpReceipt('250 Ok 010201-test-message-id')['message_id']==='010201-test-message-id','SES SMTP ID missing');
 
 if(in_array('--mysql',$argv,true)){
-    require_once dirname(__DIR__).'/db.php';$alerts=[];$pdo=createPdo(require dirname(__DIR__,2).'/private/config.php',$alerts);if(!$pdo)throw new RuntimeException('Database unavailable');
+    require_once dirname(__DIR__).'/db.php';$alerts=[];$pdo=createPdo(loadAppConfig(),$alerts);if(!$pdo)throw new RuntimeException('Database unavailable');
     $pdo->exec('CREATE TEMPORARY TABLE delivery_fixture_seed LIKE email_log');$pdo->exec('CREATE TEMPORARY TABLE email_log LIKE delivery_fixture_seed');$pdo->exec('DROP TEMPORARY TABLE delivery_fixture_seed');
     foreach(explode(';',file_get_contents(dirname(__DIR__).'/migrations/2026-11-17-email-delivery-status.sql')) as $sql)if(trim($sql)!=='')$pdo->exec(str_replace('CREATE TABLE IF NOT EXISTS','CREATE TEMPORARY TABLE IF NOT EXISTS',$sql));
     foreach(['email_log','email_delivery_transport','email_delivery_events'] as $table)deliveryCheck(str_contains($pdo->query("SHOW CREATE TABLE `$table`")->fetch(PDO::FETCH_NUM)[1],'CREATE TEMPORARY TABLE'),'Non-temporary table');

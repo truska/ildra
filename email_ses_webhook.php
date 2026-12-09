@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 // Deliberately independent of interactive login, CSRF and onboarding redirects.
+require_once __DIR__ . '/app_config.php';
 require_once __DIR__.'/db.php';
 require_once __DIR__.'/email.php';
 require_once __DIR__.'/email_ses_feedback.php';
@@ -20,7 +21,7 @@ try{
     }
     $event=json_decode($message['Message'],true,32,JSON_THROW_ON_ERROR);
     if(!is_array($event))throw new InvalidArgumentException('Invalid SES event.');
-    $alerts=[];$pdo=createPdo(require __DIR__.'/config.php',$alerts);
+    $alerts=[];$pdo=createPdo(loadAppConfig(),$alerts);
     if(!$pdo)throw new RuntimeException('Database unavailable.');
     ensureEmailDeliveryTables($pdo);
     emailSesRecordEvent($pdo,$event,$message['TopicArn']);

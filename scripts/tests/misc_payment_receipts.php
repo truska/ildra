@@ -2,6 +2,7 @@
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__,2).'/helpers.php';
 require dirname(__DIR__,2).'/finance.php';
 require dirname(__DIR__,2).'/misc_payments.php';
@@ -13,7 +14,7 @@ class ReceiptTestPDO extends PDO {
         return parent::exec($statement);
     }
 }
-$config=require dirname(__DIR__,2).'/config.php';$db=$config['db'];
+$config=loadAppConfig();$db=$config['db'];
 $pdo=new ReceiptTestPDO('mysql:host='.$db['host'].';port='.($db['port']??3306).';dbname='.$db['name'].';charset=utf8mb4',$db['user'],$db['pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 $assert=static function(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);};
 $alerts=[];ensure_finance_tables($pdo,$alerts);ensureMiscPaymentTables($pdo);

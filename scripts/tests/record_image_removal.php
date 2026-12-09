@@ -1,13 +1,14 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__,2).'/db.php';
 require dirname(__DIR__,2).'/helpers.php';
 require dirname(__DIR__,2).'/image_upload.php';
 require dirname(__DIR__,2).'/admin/media_image_actions.php';
 ini_set('session.save_path','/tmp');session_start();
 function recordImageCheck(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
-$a=[];$pdo=createPdo(require dirname(__DIR__,2).'/config.php',$a);if(!$pdo)throw new RuntimeException('Database unavailable');
+$a=[];$pdo=createPdo(loadAppConfig(),$a);if(!$pdo)throw new RuntimeException('Database unavailable');
 foreach(['award_catalog','advertising','announcements','asset_library','dev_task_messages'] as $table){
     $pdo->exec("CREATE TEMPORARY TABLE record_image_seed LIKE `$table`");
     $pdo->exec("CREATE TEMPORARY TABLE `$table` LIKE record_image_seed");$pdo->exec('DROP TEMPORARY TABLE record_image_seed');

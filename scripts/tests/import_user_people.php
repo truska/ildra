@@ -1,9 +1,10 @@
 <?php
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__).'/import_user_people.php';
 function verifyImport(bool $ok): void { if (!$ok) throw new RuntimeException('Import assertion failed.'); }
-$a=[];$p=createPdo(require dirname(__DIR__,3).'/private/config.php',$a);if(!$p)throw new RuntimeException('Database unavailable');
+$a=[];$p=createPdo(loadAppConfig(),$a);if(!$p)throw new RuntimeException('Database unavailable');
 foreach (['users','people','membership_purchases'] as $t) {
     $p->exec("CREATE TEMPORARY TABLE import_test_seed LIKE `$t`");
     $p->exec("CREATE TEMPORARY TABLE `$t` LIKE import_test_seed");

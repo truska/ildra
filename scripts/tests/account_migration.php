@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 if (PHP_SAPI!=='cli') { http_response_code(404);exit; }
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__,2).'/db.php';
 require dirname(__DIR__,2).'/auth.php';
 require dirname(__DIR__,2).'/email_campaigns.php';
@@ -10,7 +11,7 @@ require_once dirname(__DIR__,2).'/import_workspace.php';
 ini_set('session.save_path','/tmp');session_start();date_default_timezone_set('Europe/London');
 function migrationCheck(bool $ok,string $why): void { if(!$ok)throw new RuntimeException($why); }
 function migrationReject(callable $fn,string $why): void { try{$fn();}catch(RuntimeException $e){return;}throw new LogicException($why); }
-$a=[];$pdo=createPdo(require dirname(__DIR__,3).'/private/config.php',$a);if(!$pdo)throw new RuntimeException('Database unavailable');
+$a=[];$pdo=createPdo(loadAppConfig(),$a);if(!$pdo)throw new RuntimeException('Database unavailable');
 // Every installed table is shadowed before invoking application helpers or mutations.
 $tables=$pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
 foreach($tables as $table){

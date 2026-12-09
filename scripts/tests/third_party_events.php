@@ -2,13 +2,14 @@
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
+require_once __DIR__ . '/../../app_config.php';
 require_once dirname(__DIR__, 2) . '/db.php';
 require_once dirname(__DIR__, 2) . '/helpers.php';
 require_once dirname(__DIR__, 2) . '/cms.php';
 require_once dirname(__DIR__, 2) . '/bookings_store.php';
 require_once dirname(__DIR__, 2) . '/announcements.php';
 $alerts = [];
-$pdo = createPdo(require dirname(__DIR__, 2) . '/config.php', $alerts);
+$pdo = createPdo(loadAppConfig(), $alerts);
 if (!$pdo) throw new RuntimeException('Database unavailable.');
 // Shadow the event data so no actual calendar entries are created or changed.
 $types = $pdo->query('SELECT * FROM event_types')->fetchAll(PDO::FETCH_ASSOC);

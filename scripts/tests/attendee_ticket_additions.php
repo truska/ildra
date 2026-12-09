@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__,2).'/helpers.php';require dirname(__DIR__,2).'/db.php';require dirname(__DIR__,2).'/cms.php';
 function additionCheck(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 class TicketAdditionTestPDO extends LoggedPDO
@@ -19,7 +20,7 @@ class TicketAdditionTestPDO extends LoggedPDO
         return parent::prepare($sql,$options);
     }
 }
-$config=require dirname(__DIR__,3).'/private/config.php';$db=$config['db'];
+$config=loadAppConfig();$db=$config['db'];
 $pdo=new TicketAdditionTestPDO('mysql:host='.$db['host'].';port='.($db['port']??3306).';dbname='.$db['name'].';charset=utf8mb4',$db['user'],$db['pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 foreach(['event_types','events','event_pricing_rows'] as $table){$definition=$pdo->query('SHOW CREATE TABLE '.$table)->fetch(PDO::FETCH_NUM)[1];$pdo->exec(preg_replace('/^CREATE TABLE/','CREATE TEMPORARY TABLE',$definition));}
 $pdo->exec('CREATE TEMPORARY TABLE ride_pricing_state(migration_key VARCHAR(100) PRIMARY KEY)');$pdo->exec("INSERT INTO ride_pricing_state VALUES('master-ride-classes-v1')");

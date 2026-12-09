@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require_once __DIR__ . '/../../app_config.php';
 require dirname(__DIR__,2).'/db.php';
 require dirname(__DIR__,2).'/auth.php';
 require dirname(__DIR__,2).'/cms.php';
@@ -8,7 +9,7 @@ require dirname(__DIR__,2).'/account_migration.php';
 ini_set('session.save_path','/tmp');session_start();
 function recipientCheck(bool $ok,string $why):void { if (!$ok) throw new RuntimeException($why); }
 function recipientReject(callable $fn,string $why):void { try {$fn();} catch (RuntimeException $e) {return;} throw new LogicException($why); }
-$alerts=[];$pdo=createPdo(require dirname(__DIR__,2).'/config.php',$alerts);
+$alerts=[];$pdo=createPdo(loadAppConfig(),$alerts);
 if (!$pdo) throw new RuntimeException('Database unavailable');
 $roles=$pdo->query('SELECT * FROM roles')->fetchAll();
 foreach ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $table) {

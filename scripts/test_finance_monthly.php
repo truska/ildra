@@ -2,6 +2,7 @@
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
+require_once __DIR__ . '/../app_config.php';
 require dirname(__DIR__) . '/finance.php';
 require dirname(__DIR__) . '/finance_monthly.php';
 require dirname(__DIR__) . '/stripe.php';
@@ -50,7 +51,7 @@ $mysql = in_array('--mysql', $argv ?? [], true);
 if ($mysql) {
     require dirname(__DIR__) . '/db.php';
     $alerts = [];
-    $pdo = createPdo(require dirname(__DIR__) . '/config.php', $alerts);
+    $pdo = createPdo(loadAppConfig(), $alerts);
     if (!$pdo) throw new RuntimeException('Development test database unavailable.');
     $pdo->exec("SET time_zone='+00:00'");
 } else {
