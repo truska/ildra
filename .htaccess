@@ -6,6 +6,68 @@ RewriteEngine On
 # Operational and test scripts are command-line only, including existing files.
 RewriteRule ^scripts(?:/|$) - [F,L,NC]
 
+# Old website main-page redirects.
+# Relative destinations retain the current hostname, including development.
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^welcome/?$ / [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^who-are-ildra/?$ /pages/who-we-are [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^ildra-membership/?$ /pages/membership [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^ildra-committee/?$ /pages/committees [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^ildra-rules/?$ /pages/rules [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^ildra-policies/?$ /pages/policies [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^ildra-awards/?$ /pages/awards [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^ildra-shamrock-awards/?$ /pages/ildra-shamrock-awards [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^ildra-clothing/?$ /pages/ildra-clothing [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^ride-types/?$ /pages/ride-types [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^endurance-crewing/?$ /pages/endurance-crewing [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^endurance-vetting/?$ /pages/endurance-vetting [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^pony-club-endurance/?$ /pages/pony-club-endurance [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^fei-rides/?$ /pages/fei-rides [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^ildra-calendar/?$ /pages/ride-calendar [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^ildra-reports-results/?$ /pages/ildra-reports-results [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^entry-fees/?$ /pages/entry-fees [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^ildra-news-results/?$ /pages/news-overview [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^endurance-faqs/?$ /pages/faqs-overview [R=301,L,NC,QSD]
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^contact-ildra/?$ /pages/contact-ildra [R=301,L,NC,QSD]
+
 # Serve existing files and directories as-is
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
