@@ -28,11 +28,11 @@ for($id=9101;$id<=9201;$id++){
  $address='batch'.$id.'@example.invalid';$pdo->prepare('INSERT INTO users(id,email,password_hash,role_id,first_name,last_name) VALUES(?,?,?,?,?,?)')->execute([$id,$address,$hash,$role,'Batch','Fixture']);$pdo->prepare('INSERT INTO people(id,owner_user_id,email,first_name,last_name) VALUES(?,?,?,?,?)')->execute([$id,$id,$address,'Batch','Fixture']);$pdo->prepare('INSERT INTO migration_enrolments(user_id,person_id) VALUES(?,?)')->execute([$id,$id]);$plain=hash('sha256','synthetic-batch-'.$id);$lastSent=date('Y-m-d H:i:s',time()-7*86400+$id);
  $pdo->prepare("INSERT INTO migration_invitations(user_id,token_hash,email,credential_stamp,expires_at,campaign_revision,delivery_status,sent_at) VALUES(?,?,?,?,?,1,'sent',?)")->execute([$id,hash('sha256',$plain),$address,hash('sha256',$hash),auth_future_string(90*86400),$lastSent]);$iid=(int)$pdo->lastInsertId();$pdo->prepare("INSERT INTO email_log(status,to_email,subject,body_html,body_text,meta_json,sent_at) VALUES('sent',?,'Fixture','',?,?,?)")->execute([$address,'https://example.invalid/migrate.php?invite='.$plain,json_encode(['kind'=>'account_migration','migration_invitation_id'=>$iid]),$lastSent]);
 }
-$batch=migrationPreviewRecipients($pdo,'unfinished',[],false,5);reminderCheck(count($batch)===100,'Reminder batch limit not applied');for($i=1;$i<count($batch);$i++)reminderCheck($batch[$i-1]['last_sent']<=$batch[$i]['last_sent'],'Reminder batch not oldest-first');reminderCheck(!in_array($uid,array_column($batch,'id'),true),'Completed account received reminder');
+$batch=migrationPreviewRecipients($pdo,'unfinished',[],false,5);reminderCheck(count($batch)===25,'Reminder batch limit not applied');for($i=1;$i<count($batch);$i++)reminderCheck($batch[$i-1]['last_sent']<=$batch[$i]['last_sent'],'Reminder batch not oldest-first');reminderCheck(!in_array($uid,array_column($batch,'id'),true),'Completed account received reminder');
 for($id=12101;$id<=12201;$id++){
  $address='newbatch'.$id.'@example.invalid';$pdo->prepare('INSERT INTO users(id,email,password_hash,role_id,first_name,last_name) VALUES(?,?,?,?,?,?)')->execute([$id,$address,$hash,$role,'New batch','Fixture']);$pdo->prepare('INSERT INTO people(id,owner_user_id,email,first_name,last_name) VALUES(?,?,?,?,?)')->execute([$id,$id,$address,'New batch','Fixture']);
 }
-$initialBatch=migrationPreviewRecipients($pdo,'not_sent',[],false);reminderCheck(count($initialBatch)===100,'Initial automatic batch did not cap at 100');foreach($initialBatch as $row)reminderCheck($row['sent']===0,'Initial batch includes previously invited account');
+$initialBatch=migrationPreviewRecipients($pdo,'not_sent',[],false);reminderCheck(count($initialBatch)===25,'Initial automatic batch did not use site batch size');foreach($initialBatch as $row)reminderCheck($row['sent']===0,'Initial batch includes previously invited account');
 migrationReject(fn()=>migrationPreviewRecipients($pdo,'selected',range(12101,12201),false),'Oversized manual selection accepted');
 if(isset($argv[1])&&is_dir($argv[1])&&str_starts_with(realpath($argv[1]),'/tmp/'))foreach(['pending-login'=>$pendingLogin,'normal-login'=>$normalLogin,'recovered-setup'=>$recoveryPage,'expired-invitation'=>$expiredPage] as $name=>$html)file_put_contents($argv[1].'/'.$name.'.html',$html);
 // Render the real admin controller with its bootstrap replaced by fixture layout only.
@@ -51,7 +51,7 @@ $_GET=['view'=>'review'];
 $_SESSION['migration_campaign_preview']=null;
 ob_start();try{eval($adminSource);$expiredReview=ob_get_contents();}finally{ob_end_clean();}
 reminderCheck(str_contains($expiredReview,'This preview has expired')&&!str_contains($expiredReview,'<h2 class="h5">Choose recipients</h2>'),'Expired review mixed with recipient selection');
-$eligible=array_values(array_filter($recipientRows,static fn(array $row):bool=>$row['reason']===''));
+$eligible=array_values(array_filter(migrationRecipients($pdo),static fn(array $row):bool=>$row['reason']===''));
 reminderCheck((bool)$eligible,'No eligible fixture recipient for review');
 $reviewRecipient=$eligible[0];
 $_SESSION['migration_campaign_preview']=['revision'=>(int)$campaign['revision'],'actor_id'=>2,'recipients'=>[['id'=>$reviewRecipient['id'],'email'=>$reviewRecipient['email'],'operation'=>'Invite']],'redirect'=>'','time'=>time(),'token'=>'fixture-preview-token'];
@@ -59,4 +59,4 @@ ob_start();try{eval($adminSource);$reviewPage=ob_get_contents();}finally{ob_end_
 reminderCheck(str_contains($reviewPage,'Send 1 reviewed invitations')&&str_contains($reviewPage,h($reviewRecipient['email']))&&str_contains($reviewPage,'Back to recipient selection'),'Review missing selected recipient/send/back');
 reminderCheck(!str_contains($reviewPage,'name="user_ids[]"')&&!str_contains($reviewPage,'name="body_html"')&&!str_contains($reviewPage,'Invitation history'),'Review must stand alone');
 reminderCheck(str_contains($adminSource,"header('Location: migration_campaign.php?view=review',true,303)"),'Preview must redirect to review');
-echo "PASS: identical original-email reminders, unchanged 90-day link/expiry, timing filter, cancellation, unfinished-only 100-recipient oldest-first batches, pending-login recovery UI, actual password reset and names-only completion, normal login restored, expired-link guidance. All database writes used temporary tables; no emails sent.\n";
+echo "PASS: identical original-email reminders, unchanged 90-day link/expiry, timing filter, cancellation, unfinished-only site-sized oldest-first batches, pending-login recovery UI, actual password reset and names-only completion, normal login restored, expired-link guidance. All database writes used temporary tables; no emails sent.\n";

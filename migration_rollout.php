@@ -18,18 +18,18 @@ function migrationProductionEnvironmentAllowed(array $config,string $root,string
         && in_array($config['delivery_mode']??'',['redirect','direct'],true);
 }
 
-function migrationEnvironment(PDO $pdo):array
+function migrationEnvironment(PDO $pdo,?string $requestedHost=null):array
 {
-    $host=strtolower((string)($_SERVER['HTTP_HOST']??''));$root=(string)realpath(__DIR__);$database=(string)$pdo->query('SELECT DATABASE()')->fetchColumn();
+    $host=strtolower($requestedHost??(string)($_SERVER['HTTP_HOST']??''));$root=(string)realpath(__DIR__);$database=(string)$pdo->query('SELECT DATABASE()')->fetchColumn();
     if(importWorkspaceEnvironmentAllowed(importWorkspaceConfig(),$root,$database,$host))return ['mode'=>'development','origin'=>authEmailOrigins()['dev-ildra.witecanvas.com'],'delivery_mode'=>'redirect'];
     $config=migrationRolloutConfig();
     if(!migrationProductionEnvironmentAllowed($config,$root,$database,$host))throw new RuntimeException('Account migration is disabled in this environment.');
     return ['mode'=>'production','origin'=>$config['public_origin'],'delivery_mode'=>$config['delivery_mode']];
 }
 
-function migrationAuthorizeAdmin(PDO $pdo,array $actor):array
+function migrationAuthorizeAdmin(PDO $pdo,array $actor,?string $host=null):array
 {
-    $environment=migrationEnvironment($pdo);
+    $environment=migrationEnvironment($pdo,$host);
     if($environment['mode']==='development'){
         migrationRequireProductionOperator($pdo,$actor);
     }else{

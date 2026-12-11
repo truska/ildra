@@ -7,6 +7,7 @@ require dirname(__DIR__,2).'/auth.php';
 require dirname(__DIR__,2).'/email_campaigns.php';
 require dirname(__DIR__,2).'/email.php';
 require dirname(__DIR__,2).'/account_migration.php';
+require_once dirname(__DIR__,2).'/migration_mail_queue.php';
 require_once dirname(__DIR__,2).'/import_workspace.php';
 ini_set('session.save_path','/tmp');session_start();date_default_timezone_set('Europe/London');
 function migrationCheck(bool $ok,string $why): void { if(!$ok)throw new RuntimeException($why); }
@@ -22,6 +23,12 @@ foreach($tables as $table){
     $pdo->exec("INSERT INTO `$q` SELECT * FROM migration_test_seed");
     $pdo->exec('DROP TEMPORARY TABLE migration_test_seed');
     migrationCheck(str_contains($pdo->query("SHOW CREATE TABLE `$q`")->fetch(PDO::FETCH_NUM)[1],'CREATE TEMPORARY TABLE'),'Unshadowed table');
+}
+$queueSql=file_get_contents(dirname(__DIR__,2).'/migrations/2026-12-11-migration-mail-queue.sql');
+foreach(explode(';',$queueSql) as $statement)if(trim($statement)!=='')$pdo->exec(str_replace('CREATE TABLE IF NOT EXISTS','CREATE TEMPORARY TABLE IF NOT EXISTS',$statement));
+foreach(['migration_mail_runs','migration_mail_items'] as $queueTable){
+    migrationCheck(str_contains($pdo->query("SHOW CREATE TABLE `$queueTable`")->fetch(PDO::FETCH_NUM)[1],'CREATE TEMPORARY TABLE'),'Queue fixture is not temporary');
+    $pdo->exec("DELETE FROM `$queueTable`");
 }
 $sql=file_get_contents(dirname(__DIR__,2).'/migrations/2026-11-17-account-migration-pilot.sql');
 foreach(explode(';',$sql) as $statement)if(trim($statement)!=='')$pdo->exec(str_replace('CREATE TABLE IF NOT EXISTS','CREATE TEMPORARY TABLE IF NOT EXISTS',$statement));
@@ -42,6 +49,7 @@ foreach(['migration_campaigns','migration_enrolments','migration_invitations','m
 }
 // Use an explicit fixture redirect; never depend on the site's current email settings.
 $pdo->exec("INSERT INTO site_settings(setting_key,setting_value) VALUES ('email_test_redirect_enabled','1'),('email_test_redirect_to','migration-fixture@example.invalid') ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)");
+$pdo->exec("INSERT INTO site_settings(setting_key,setting_value) VALUES('campaign_default_batch_size','25') ON DUPLICATE KEY UPDATE setting_value='25'");
 // Preserve the legacy explicit-empty-page scenarios in this fixture suite.
 $pdo->exec("INSERT INTO site_settings (setting_key,setting_value) VALUES ('onboarding_show_blank_pages','1') ON DUPLICATE KEY UPDATE setting_value='1'");
 $pdo->exec('DELETE FROM users');$pdo->exec('DELETE FROM people');$pdo->exec('DELETE FROM horses WHERE id<>1');$pdo->exec('DELETE FROM auth_throttle');

@@ -39,6 +39,7 @@ namespace DeliveryFixture {
     function emailDeliveryRecordTransport(PDO $pdo,int $id,array $receipt,int $duration): void {}
     function emailDebugSnapshot(array $settings, array $meta): array { return []; }
     function defaultSiteSettings(): array { return ['hero_title' => 'Fixture']; }
+    function csrf_input(): string { return '<input type="hidden" name="csrf" value="fixture-token">'; }
     function admin_layout_start(...$args): void {}
     function admin_layout_end(): void {}
     function h(string $s): string { return htmlspecialchars($s, ENT_QUOTES, 'UTF-8'); }
@@ -176,9 +177,11 @@ namespace DeliveryFixture {
     $alerts = [];
     check(!saveEmailSettings($pdo, ['email_delivery_routes' => '{"unknown":"ses"}'], $alerts), 'Unknown message type saved');
     // Render the actual settings template offline and inspect its form controls.
-    $template = file_get_contents(dirname(__DIR__) . '/admin/email.php');
-    $start = strpos($template, "    // Keep field validation beside its control");
-    $end = strpos($template, "    exit;", $start);
+    $controller = file_get_contents(dirname(__DIR__) . '/admin/email_settings_controller.php');
+    $template = substr($controller, strpos($controller, '    // Keep field validation beside its control'))
+        . '?>' . file_get_contents(dirname(__DIR__) . '/admin/email_settings_form.php');
+    $start = 0; $end = strlen($template);
+    $canManageMailSettings = true;
     $emailSettings = $base; $adminBase = '/admin'; $testResult = null; $roleKey='developer'; $_GET=[]; $_POST=[];
     $alerts = [['type' => 'danger', 'fields' => ['email_reply_to'], 'message' => 'Reply-to must be a valid email address.']];
     $emailSettings['email_reply_to'] = 'invalid-address';
@@ -194,6 +197,9 @@ namespace DeliveryFixture {
     check($xpath->query('//input[@id="email_reply_to"]/preceding-sibling::*[2][@id="email_reply_to_error"]')->length === 1, 'Warning must appear above the field label');
     check($xpath->query('//input[@id="email_from_email" and @aria-invalid]')->length === 0, 'Unrelated field marked invalid');
     check($xpath->query('//select[@name="email_delivery_default"]/option')->length === 2, 'Default system options missing');
+    check($xpath->query('//form[contains(@action,"settings.php?tab=email")]')->length === 1, 'Mail form must submit to Settings Email tab');
+    check($xpath->query('//input[@name="settings_section" and @value="email"]')->length === 1, 'Mail settings section marker missing');
+
     check($xpath->query('//select[@name="test_system"]/option')->length === 2, 'Test system options missing');
     foreach (emailDeliveryTypes() as $kind => $label) {
         check($xpath->query('//select[@name="email_routes[' . $kind . ']"]/option')->length === 3, 'Routing control missing: ' . $kind);

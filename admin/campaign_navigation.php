@@ -29,6 +29,9 @@ function campaign_navigation_return(mixed $value): ?string
         elseif(in_array($q['view']??'',['templates','template_select'],true)) $keep=['view'=>$q['view']];
         elseif(($q['view']??'')==='edit' && ctype_digit($q['id']??'') && (int)$q['id']>0) $keep=['view'=>'edit','id'=>(int)$q['id']];
         else return null;
+    } elseif($path==='settings.php') {
+        if(($q['tab']??'')!=='email')return null;
+        $keep=['tab'=>'email'];
     } elseif($path==='email.php') {
         if(isset($q['view']) && $q['view']!=='settings' && $q['view']!=='log')return null;
         foreach(['view','page','sort','dir','filter_id','filter_to','filter_subject','filter_status','filter_sent'] as $key) if(isset($q[$key]))$keep[$key]=substr($q[$key],0,500);
@@ -54,7 +57,7 @@ function campaign_navigation_back_label(string $url): string
 {
     if(str_starts_with($url,'ride_notes.php'))return 'Back to Rider Notes';
     if($url==='migration_campaign.php')return 'Back to Account migration';
-    if(str_starts_with($url,'email.php?view=settings'))return 'Back to Email settings';
+    if($url==='settings.php?tab=email' || str_starts_with($url,'email.php?view=settings'))return 'Back to Email settings';
     if(str_starts_with($url,'email.php'))return 'Back to Email history';
     if(str_contains($url,'view=template_select'))return 'Back to Choose a template';
     if(str_contains($url,'view=templates'))return 'Back to Templates';

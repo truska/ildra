@@ -20,9 +20,9 @@ Before rollout, check the destination’s domain/DKIM status, SES production-acc
 
 ## Settings and routes
 
-Scheduled campaigns need an absolute public URL under **Settings → Campaign Email → Public base URL** (for live, `https://enduranceridingireland.com`). Cron has no HTTP request hostname; a blank setting also requires a hostname from the private email environment configuration. Without either, older code generated relative ride, calendar and unsubscribe links. The development safeguard now rejects missing base URLs and configured URLs without an HTTP/HTTPS scheme before generating campaign content. Deploy this source correction through development first; check the destination's setting before its next campaign. Previously delivered emails cannot be repaired by changing the setting.
+Scheduled campaigns need an absolute public URL under **Settings → Email → Public base URL** (for live, `https://enduranceridingireland.com`). Cron has no HTTP request hostname; a blank setting also requires a hostname from the private email environment configuration. Without either, older code generated relative ride, calendar and unsubscribe links. The development safeguard now rejects missing base URLs and configured URLs without an HTTP/HTTPS scheme before generating campaign content. Deploy this source correction through development first; check the destination's setting before its next campaign. Previously delivered emails cannot be repaired by changing the setting.
 
-Superadmin/developer users can manage **Admin → Email → Email Settings**:
+Superadmin/developer users can manage **Admin → Settings → Email**:
 
 - Existing Truska settings and credentials retain their existing resolution rules.
 - Amazon SES has a separate region, From address and From name. The default region is `eu-north-1` (Stockholm).
@@ -59,7 +59,7 @@ References: [SMTP credentials](https://docs.aws.amazon.com/ses/latest/dg/smtp-cr
 
 ## Validation and rollout
 
-16 November follow-up: field validation warnings on Email Settings now appear above the affected controls with red borders and preserve entered values. Campaign URL generation rejects missing/invalid base URLs. Offline delivery/template and authentication-origin checks passed; `php scripts/test_campaign_urls.php` checks staging/live origins and missing cron hostnames. Destination testing is still required. On staging use `https://ildra.witecanvas.com` for Campaign Email → Public base URL until the final domain launches. After deployment, verify a controlled test's ride, calendar and unsubscribe links, its recipient/CC/BCC log, and inline settings validation. No real emails were sent during these checks.
+16 November follow-up: field validation warnings on Email Settings now appear above the affected controls with red borders and preserve entered values. Campaign URL generation rejects missing/invalid base URLs. Offline delivery/template and authentication-origin checks passed; `php scripts/test_campaign_urls.php` checks staging/live origins and missing cron hostnames. Destination testing is still required. On staging use `https://ildra.witecanvas.com` for Settings → Email → Public base URL until the final domain launches. After deployment, verify a controlled test's ride, calendar and unsubscribe links, its recipient/CC/BCC log, and inline settings validation. No real emails were sent during these checks.
 
 Run `php scripts/test_email_delivery.php` and `php scripts/test_auth_email_origins.php`. Tests are offline: all transports, credentials and log writes in the delivery fixture are simulated, with no production configuration loaded or real email sent. They cover both metadata keys, each known email type, fallback and override selection, test selection, separate credentials/senders, shared Reply-To, redirects, CC/BCC, attachments, log providers, failed/missing SES configuration and settings validation/secret exclusion.
 
@@ -173,3 +173,30 @@ including additional per-message CC addresses.
 `php scripts/test_email_delivery.php` exercises the actual settings resolver
 with offline Admin/private fixtures and verifies redirect clearing through both
 transports. No real email is sent.
+
+
+## Email settings location — 11 December 2026
+
+Admin → Settings now labels the former Campaign Email tab **Email**. The shared
+mail-settings form appears first, with separate campaign-delivery controls below.
+Mail settings keep their existing Superadmin/Developer restriction, warning bar,
+inline validation, provider selector, test form and `live_email` audit scope.
+Admin retains access to campaign controls without receiving transport-edit access.
+Separate Save buttons keep the mail and campaign payloads independent. Loading,
+viewing or moving these forms changes no stored values and sends no email.
+
+Email History keeps its Email Settings shortcut, pointing to
+`settings.php?tab=email`, with the filtered history Back/Cancel destination
+preserved. Existing `email.php?view=settings` links redirect to the new location;
+already-open POST forms use a 307 redirect to preserve their reviewed submission
+and CSRF token. `settings.php?tab=campaign_email` remains a tab alias. No database
+migration is needed; deploy both new admin/email_settings_{controller,form}.php
+includes alongside admin/settings.php and admin/email.php, with normal served
+readability (664). No private configuration or credentials are changed.
+
+Validation: `php scripts/tests/mail_settings_location.php` checks the real mail
+controller and route snippets with in-memory dependencies, simulated audit/save,
+role checks, inline test-recipient validation, legacy GET/POST redirects, tab
+placement and navigation. `php scripts/test_email_delivery.php` renders the shared
+form and checks validation, transport defaults/choice, the Settings form target
+and secret exclusion. All delivery remains simulated.

@@ -557,3 +557,19 @@ recipient/delivery activity exists. Confirm Scheduled/approved, active template
 and enabled global automatic sending without changing those settings. Do not
 run a sending worker or send early as verification. Do not combine this with
 historical cleanup or remove onboarding Email history.
+
+
+## Migration-only automatic batches — 11 December 2026
+
+See [the migration batching notes](ACCOUNT_MIGRATION_PILOT.md#migration-only-batch-delivery--11-december-2026).
+After backups, deploy with `git pull --ff-only` and apply the additive
+`migrations/2026-12-11-migration-mail-queue.sql` (two empty queue tables, no email or
+account changes). Account migration also prepares them idempotently. Include
+migration_mail_queue.php, account_migration.php, migration_rollout.php,
+admin/migration_campaign.php, views/admin_migration_mail_run.php and the updated
+cron/email_campaigns.php together; confirm served readability (664). The existing
+five-minute cron handles one site-sized migration batch per pass with a minimum
+one-minute pause. No new schedule, default batch-size value or private config
+change is required, and other campaign delivery is unchanged. Viewing the queue
+sends nothing. Starting a run requires a reviewed/confirmed list. Do not run the
+sending cron or start a real queue for verification; preserve onboarding logs.

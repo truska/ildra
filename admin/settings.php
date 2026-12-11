@@ -2,10 +2,19 @@
 declare(strict_types=1);
 
 require __DIR__ . '/_bootstrap.php';
+require_once __DIR__ . '/campaign_navigation.php';
 require_once __DIR__ . '/../admin_settings_audit.php';
 
 $settingsRole = strtolower((string)($currentUser['role'] ?? ''));
 $canManageCampaignEmail = in_array($settingsRole, ['developer', 'superadmin', 'admin'], true);
+$canManageMailSettings = roleIsSuperadminOrDeveloper($settingsRole);
+$isMailSettingsPost = ($_SERVER['REQUEST_METHOD']??'GET')==='POST' && (($_POST['settings_section']??'')==='email' || in_array((string)($_POST['action']??''), ['save_settings','send_test'], true));
+if ($canManageMailSettings) {
+    require __DIR__.'/email_settings_controller.php';
+} elseif ($isMailSettingsPost) {
+    http_response_code(403);
+    $alerts[]=['type'=>'danger','message'=>'Mail settings are restricted to Superadmin and Developer.'];
+}
 $siteSettings = getSiteSettings($pdo);
 $footerServiceLinks = json_decode((string)$siteSettings['footer_service_links'], true) ?: [];
 $companySocials = fetchCompanySocials($pdo);
@@ -14,7 +23,7 @@ $companyLogoAssets = array_values(array_filter(fetchAssetLibrary($pdo, true), st
     return ($asset['asset_type'] ?? '') === 'image';
 }));
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isMailSettingsPost) {
     $settingsSection = (string)($_POST['settings_section'] ?? 'global');
     if (!in_array($settingsSection, ['global','home','company','footer','campaign_email','marketing','ride_notes_email','events','purchasing'], true)) $settingsSection = 'global';
     if ($settingsSection === 'purchasing') {
@@ -138,7 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
             if (!$alerts && adminSaveSiteSettings($pdo, $payload, $alerts, $currentUser, $settingsSection)) {
                 $_SESSION['flash_success'] = 'Campaign email settings saved.';
-                header('Location: settings.php?tab=campaign_email');
+                header('Location: '.campaign_navigation_with_return('settings.php?tab=email'));
                 exit;
             }
             $siteSettings = array_merge($siteSettings, $payload);
@@ -232,8 +241,9 @@ $manualDocuments = array_values(array_filter(fetchAssetLibrary($pdo, true), stat
 }));
 $authAppLoginEnabled = !empty($siteSettings['auth_app_login_enabled']) && (string)$siteSettings['auth_app_login_enabled'] !== '0';
 $requestedSettingsTab = (string)($_GET['tab'] ?? ($_POST['settings_section'] ?? 'company'));
+if ($requestedSettingsTab === 'campaign_email' || $isMailSettingsPost || (($_SERVER['REQUEST_METHOD']??'GET')==='POST' && ($_POST['settings_section']??'')==='campaign_email')) $requestedSettingsTab = 'email';
 $allowedSettingsTabs = ['footer', 'company', 'home', 'events', 'ride_notes_email', 'marketing', 'global'];
-if ($canManageCampaignEmail) { $allowedSettingsTabs[] = 'campaign_email'; $allowedSettingsTabs[] = 'purchasing'; }
+if ($canManageCampaignEmail) { $allowedSettingsTabs[] = 'email'; $allowedSettingsTabs[] = 'purchasing'; }
 $activeSettingsTab = in_array($requestedSettingsTab, $allowedSettingsTabs, true) ? $requestedSettingsTab : 'company';
 
 admin_layout_start('Settings', 'settings');
@@ -254,7 +264,7 @@ admin_layout_start('Settings', 'settings');
         </li>
         <li class="nav-item" role="presentation"><button class="nav-link <?php echo $activeSettingsTab === 'marketing' ? 'active' : ''; ?>" id="marketing-tab" data-bs-toggle="tab" data-bs-target="#marketing-settings" type="button" role="tab">Marketing</button></li>
         <?php if ($canManageCampaignEmail): ?><li class="nav-item" role="presentation">
-            <button class="nav-link <?php echo $activeSettingsTab === 'campaign_email' ? 'active' : ''; ?>" id="campaign-email-tab" data-bs-toggle="tab" data-bs-target="#campaign-email-settings" type="button" role="tab" aria-controls="campaign-email-settings" aria-selected="<?php echo $activeSettingsTab === 'campaign_email' ? 'true' : 'false'; ?>">Campaign Email</button>
+            <button class="nav-link <?php echo $activeSettingsTab === 'email' ? 'active' : ''; ?>" id="campaign-email-tab" data-bs-toggle="tab" data-bs-target="#campaign-email-settings" type="button" role="tab" aria-controls="campaign-email-settings" aria-selected="<?php echo $activeSettingsTab === 'email' ? 'true' : 'false'; ?>">Email</button>
         </li><?php endif; ?>
         <li class="nav-item" role="presentation">
             <button class="nav-link <?php echo $activeSettingsTab === 'global' ? 'active' : ''; ?>" id="global-tab" data-bs-toggle="tab" data-bs-target="#global-settings" type="button" role="tab" aria-controls="global-settings" aria-selected="<?php echo $activeSettingsTab === 'global' ? 'true' : 'false'; ?>">Global</button>
@@ -410,8 +420,14 @@ admin_layout_start('Settings', 'settings');
         </form></div>
     </div>
     <div class="tab-pane fade <?php echo $activeSettingsTab === 'marketing' ? 'show active' : ''; ?>" id="marketing-settings" role="tabpanel" aria-labelledby="marketing-tab" tabindex="0"><h3 class="h5 fw-bold mb-1">Marketing and coupons</h3><p class="text-muted small mb-3">Ride Helper coupons use this fixed value when issued.</p><div class="card-soft p-3"><form method="post" class="row g-3"><input type="hidden" name="settings_section" value="marketing"><div class="col-md-4"><label class="form-label fw-semibold">Ride Helper coupon value (£)</label><input class="form-control" type="number" min="0" step="0.01" name="ride_helper_coupon_value" value="<?php echo h((string)($siteSettings['ride_helper_coupon_value']??'0.00')); ?>"></div><div class="col-12"><label class="form-label fw-semibold">Default coupon terms and conditions</label><textarea class="form-control wysiwyg-field" rows="6" name="coupon_default_terms_html"><?php echo h((string)($siteSettings['coupon_default_terms_html']??'')); ?></textarea><div class="form-text">Used as the starting terms for each new coupon. The terms remain editable on the individual coupon.</div></div><div class="col-12"><button class="btn btn-success">Save Marketing Settings</button></div></form></div></div>
-    <?php if ($canManageCampaignEmail): ?><div class="tab-pane fade <?php echo $activeSettingsTab === 'campaign_email' ? 'show active' : ''; ?>" id="campaign-email-settings" role="tabpanel" aria-labelledby="campaign-email-tab" tabindex="0">
-        <h3 class="h5 fw-bold mb-1">Campaign email</h3>
+    <?php if ($canManageCampaignEmail): ?><div class="tab-pane fade <?php echo $activeSettingsTab === 'email' ? 'show active' : ''; ?>" id="campaign-email-settings" role="tabpanel" aria-labelledby="campaign-email-tab" tabindex="0">
+        <?php if ($canManageMailSettings): ?>
+            <?php require __DIR__.'/email_settings_form.php'; ?>
+        <?php else: ?>
+            <p class="text-muted small">Mail transport settings are available to Superadmin and Developer.</p>
+        <?php endif; ?>
+        <hr class="my-4">
+        <h3 class="h5 fw-bold mb-1">Campaign settings</h3>
         <p class="text-muted small mb-3">Senior administrator controls for scheduled and bulk campaign delivery.</p>
         <div class="card-soft p-3"><form method="post" class="row g-3 align-items-end"><input type="hidden" name="settings_section" value="campaign_email">
             <div class="col-12">
@@ -420,7 +436,7 @@ admin_layout_start('Settings', 'settings');
             </div>
             <div class="col-12 col-md-3"><label class="form-label fw-semibold" for="campaign_default_batch_size">Default batch size</label><input class="form-control" id="campaign_default_batch_size" name="campaign_default_batch_size" type="number" min="1" max="500" value="<?php echo (int)($siteSettings['campaign_default_batch_size'] ?? 25); ?>"><div class="form-text">Maximum recipients processed per scheduled run.</div></div>
             <div class="col-12 col-md-6"><label class="form-label fw-semibold" for="campaign_public_base_url">Public base URL</label><input class="form-control" id="campaign_public_base_url" name="campaign_public_base_url" type="url" value="<?php echo h((string)($siteSettings['campaign_public_base_url'] ?? '')); ?>" placeholder="https://enduranceridingireland.com"><div class="form-text">Used for tracking, unsubscribe and campaign links generated by cron.</div></div>
-            <div class="col-12"><button class="btn btn-success">Save Campaign Email Settings</button></div>
+            <div class="col-12"><button class="btn btn-success">Save Campaign Settings</button></div>
         </form></div>
     </div><?php endif; ?>
     <div class="tab-pane fade <?php echo $activeSettingsTab === 'global' ? 'show active' : ''; ?>" id="global-settings" role="tabpanel" aria-labelledby="global-tab" tabindex="0">

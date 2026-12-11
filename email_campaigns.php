@@ -299,7 +299,7 @@ function emailCampaignBaseUrl(array $settings): string
     if ($configured !== '') {
         if (!filter_var($configured, FILTER_VALIDATE_URL)
             || !in_array(strtolower((string)parse_url($configured, PHP_URL_SCHEME)), ['http', 'https'], true)) {
-            throw new RuntimeException('Campaign public base URL must be an absolute HTTP or HTTPS URL. Check Settings → Campaign Email.');
+            throw new RuntimeException('Campaign public base URL must be an absolute HTTP or HTTPS URL. Check Settings → Email.');
         }
         return $configured;
     }
@@ -315,7 +315,7 @@ function emailCampaignBaseUrl(array $settings): string
         if($candidate!==''&&($host===''||$hostWithoutPort===$candidate)){$host=$candidate;$scheme='https';}
     }
     if ($host === '') {
-        throw new RuntimeException('Campaign public base URL is missing. Set it in Settings → Campaign Email before sending campaigns from cron.');
+        throw new RuntimeException('Campaign public base URL is missing. Set it in Settings → Email before sending campaigns from cron.');
     }
     return $scheme . '://' . $host;
 }

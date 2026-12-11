@@ -1,5 +1,68 @@
 # Account migration email and setup pilot
 
+## Migration-only batch delivery — 11 December 2026
+
+Migration invitations and reminders now use the site's
+`campaign_default_batch_size` (normally 25, configurable under Admin → Settings →
+Email). This replaces the historical fixed limit of 100 below. Single reviewed
+batches remain available. **All accounts not yet emailed** previews the entire
+eligible population and, after explicit confirmation, stores it as an automatic
+run. Reminders have an equivalent **Continue automatically** checkbox. These
+changes apply only to migration mail; the existing campaign delivery process and
+its batch settings are unchanged.
+
+The existing `cron/email_campaigns.php` checks the migration queue after its normal
+campaign work. Each pass processes at most the current site batch size. At least
+one minute must elapse after a batch finishes; the established five-minute cron
+cadence normally means another batch at the next pass. No browser must remain
+open and no repeated Send click is needed. Changing the site batch size affects
+the next batch. The queue freezes the reviewed recipients, campaign revision,
+original operator, approved environment/origin and delivery destination. It never
+sweeps newly-created accounts into a run. The preview still expires after 15
+minutes before approval; an approved durable run does not depend on that browser
+session remaining open.
+
+The progress page displays counts, next eligible batch time and recipient
+results, with Pause, Resume and Cancel controls protected by the existing
+Developer/Superadmin permission and CSRF boundary. The global automatic sending
+switch and existing direct/redirect checks apply. A paused run stays paused.
+Cancelling stops pending work without deleting invitations, original message
+logs or queue evidence. One active migration run is allowed at a time; manual
+batches wait until it finishes or is cancelled to avoid duplicate reminders.
+A running batch owns a database lock, so controls may ask the operator to retry
+once that batch finishes.
+
+The worker revalidates operator authority, site/environment pins, campaign
+revision, redirect and recipient snapshots before delivery. Changed/completed,
+cancelled or expired accounts are skipped. Original reminder content/link/expiry
+are preserved. Queue claims persist before invoking the invitation sender;
+interrupted, failed and uncertain deliveries stop for review and are never
+automatically retried. A run needing review must be cancelled and freshly
+previewed after checking Email history. The worker uses the saved operator as a
+delegated principal without changing or impersonating any browser session.
+
+Deploy the additive empty-table migration
+`migrations/2026-12-11-migration-mail-queue.sql` after the destination backup and
+pull the development source using `git pull --ff-only`. Opening Account migration
+also prepares these two tables idempotently. The cron safely ignores this queue
+when its tables are not installed. Deploy `migration_mail_queue.php`, updated
+account_migration.php/migration_rollout.php, admin/migration_campaign.php,
+views/admin_migration_mail_run.php and cron/email_campaigns.php together. Served
+PHP/SQL/assets should be readable (normally 664). No private configuration,
+existing invitation, template, site batch-size value or cron schedule is changed
+by deployment. Do not start a real run or invoke a sending worker merely to verify
+deployment. Preserve onboarding Email history because reminder payloads use it.
+
+Validation: `php scripts/tests/migration_mail_queue.php /tmp/<fixture-directory>`
+uses the all-table temporary fixture and simulated email to exercise batch size,
+full-population delivery, automatic continuation and pause, dynamic size changes,
+operator permissions, pause/resume/cancel, unchanged reminders, snapshot/campaign/
+redirect changes, cancellation, global no-sending, failed/uncertain/crashed claims
+and cross-connection locking. `node scripts/tests/migration_mail_queue.cjs
+/tmp/<fixture-directory>` checks selection, review and progress controls on desktop
+and mobile with submissions intercepted. The reminder and email-delivery suites
+remain simulated. No real email, live setting or campaign record is changed.
+
 ## Current invitation/reminder policy — 8 December 2026
 
 This supersedes the historical seven-day/replacement-link notes below.

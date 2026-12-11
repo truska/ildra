@@ -100,9 +100,9 @@ function migrationRecipient(PDO $pdo, int $uid): array
     return $user;
 }
 
-function migrationRequiredRedirect(PDO $pdo): string
+function migrationRequiredRedirect(PDO $pdo, ?string $host = null): string
 {
-    return migrationDeliveryRedirect(migrationEnvironment($pdo),getEmailSettings($pdo));
+    return migrationDeliveryRedirect(migrationEnvironment($pdo,$host),getEmailSettings($pdo));
 }
 
 function migrationDeliveryCounts(PDO $pdo, int $uid): array
@@ -164,7 +164,12 @@ function migrationRecipients(PDO $pdo): array
     return $rows;
 }
 
-function migrationPreviewRecipients(PDO $pdo, string $mode, array $selected, bool $resend, int $minimumDays=0): array
+function migrationBatchSize(PDO $pdo): int
+{
+    return max(1,min(500,(int)(getSiteSettings($pdo)['campaign_default_batch_size']??25)));
+}
+
+function migrationPreviewRecipients(PDO $pdo, string $mode, array $selected, bool $resend, int $minimumDays=0, bool $all=false): array
 {
     foreach($selected as $id)if((!is_int($id)&&!is_string($id)) || !ctype_digit((string)$id) || (int)$id<=0)throw new RuntimeException('Invalid account selection.');
     $chosen=array_fill_keys(array_map('intval',$selected),true);$result=[];
@@ -182,19 +187,19 @@ function migrationPreviewRecipients(PDO $pdo, string $mode, array $selected, boo
         else throw new RuntimeException('Choose a recipient selection method.');
         $row['snapshot']=migrationRecipientSnapshot($pdo,$row['id']);$row['operation']=$row['sent']>0?'Resend':($row['failed']>0?'Retry':'New invitation');$result[]=$row;
     }
-    if($mode==='not_sent')$result=array_slice($result,0,100);
-    if($mode==='unfinished'){usort($result,static fn($a,$b)=>strcmp((string)$a['last_sent'],(string)$b['last_sent'])?:($a['id']<=>$b['id']));$result=array_slice($result,0,100);}
+    if($mode==='not_sent' && !$all)$result=array_slice($result,0,migrationBatchSize($pdo));
+    if($mode==='unfinished'){usort($result,static fn($a,$b)=>strcmp((string)$a['last_sent'],(string)$b['last_sent'])?:($a['id']<=>$b['id']));if(!$all)$result=array_slice($result,0,migrationBatchSize($pdo));}
     if($mode==='selected' && $chosen)throw new RuntimeException('Some selected accounts are no longer eligible. Review the list again.');
     if(!$result)throw new RuntimeException('No eligible recipients selected.');
-    if(count($result)>100)throw new RuntimeException('Select up to 100 accounts per reviewed batch.');
+    if(!$all && count($result)>migrationBatchSize($pdo))throw new RuntimeException('Select up to '.migrationBatchSize($pdo).' accounts per reviewed batch, or choose automatic batches.');
     return $result;
 }
 
 /** Rechecks selection under locks. Any change since preview requires another preview. */
-function migrationSendRecipient(PDO $pdo, int $revision, int $uid, callable $transport, bool $resend=false, ?string $snapshot=null, ?string $requiredRedirect=null): bool
+function migrationSendRecipient(PDO $pdo, int $revision, int $uid, callable $transport, bool $resend=false, ?string $snapshot=null, ?string $requiredRedirect=null, ?array $queuedActor=null, ?string $queuedHost=null): bool
 {
-    $environment=migrationAuthorizeAdmin($pdo,$_SESSION['user']??[]);
-    $redirect=migrationRequiredRedirect($pdo);
+    $environment=migrationAuthorizeAdmin($pdo,$queuedActor??($_SESSION['user']??[]),$queuedHost);
+    $redirect=migrationRequiredRedirect($pdo,$queuedHost);
     if($requiredRedirect!==null && $redirect!==$requiredRedirect)throw new RuntimeException('The redirect changed. Preview the recipients again.');
     $campaign=migrationCampaign($pdo);
     if((int)$campaign['revision']!==$revision || migrationCampaignErrors($campaign))throw new RuntimeException('Save and review the current campaign first.');
@@ -216,6 +221,8 @@ function migrationSendRecipient(PDO $pdo, int $revision, int $uid, callable $tra
         if($lockedCampaign!==$campaign || migrationRecipient($pdo,$uid)!==$user)throw new RuntimeException('Campaign or account changed; preview again.');
         $s=$pdo->prepare('SELECT id FROM people WHERE id=? AND owner_user_id=? AND is_archived=0 FOR UPDATE');$s->execute([(int)$person['id'],$uid]);if(!$s->fetch())throw new RuntimeException('Person match changed.');
         $state=migrationState($pdo,$uid,true);$counts=migrationDeliveryCounts($pdo,$uid);
+        $latest=migrationLatestInvitation($pdo,$uid);
+        if($latest && $latest['delivery_status']==='cancelled')throw new RuntimeException('This invitation was cancelled. Review the account before preparing another invitation.');
         if($snapshot!==null && !hash_equals($snapshot,migrationRecipientSnapshot($pdo,$uid)))throw new RuntimeException('Recipient changed since preview. Preview again.');
         if((int)$counts['uncertain']>0)throw new RuntimeException('An earlier delivery is pending or uncertain; review before retrying.');
         if((int)$counts['sent']>0 && !$resend)throw new RuntimeException('This account has already been emailed.');

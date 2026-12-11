@@ -10,4 +10,9 @@ if(!$lock||!flock($lock,LOCK_EX|LOCK_NB)){fwrite(STDOUT,"Campaign processor alre
 $results=processDueEmailCampaigns($pdo);
 if(!$results){fwrite(STDOUT,"No due campaign batches.\n");}
 foreach($results as $id=>$result)fwrite(STDOUT,sprintf("Campaign %d: sent=%d failed=%d%s\n",$id,(int)$result['sent'],(int)$result['failed'],!empty($result['blocked'])?' blocked='.$result['blocked']:''));
+require_once dirname(__DIR__).'/migration_mail_queue.php';
+$migrationResult=processMigrationMailQueue($pdo);
+if($migrationResult['sent'] || $migrationResult['skipped'] || $migrationResult['blocked']!=='') {
+    fwrite(STDOUT,sprintf("Migration invitations: sent=%d skipped=%d%s\n",$migrationResult['sent'],$migrationResult['skipped'],$migrationResult['blocked']!==''?' blocked='.$migrationResult['blocked']:''));
+}
 flock($lock,LOCK_UN);fclose($lock);
