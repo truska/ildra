@@ -28,6 +28,19 @@ those historical rows. A normally due occurrence can start on its scheduled UK
 date and continue its pending batches that day; no already-attempted recipient
 is automatically resent.
 
+## Admin campaign sections
+
+Automatic campaigns has three sections: **Pending sends** (Draft, Scheduled,
+Sending and Paused, including items needing attention), **Completed sends**
+(Sent, Cancelled and Failed, 25 per page, newest first), and **Automation setup**.
+Pending occurrences are ordered by scheduled time, earliest first. Opening an
+occurrence preserves its section and completed-history page for Back navigation;
+template editing from setup returns to setup. These are display filters only:
+no campaign status, delivery evidence, scheduling or recipients are changed.
+Offline coverage: `php scripts/tests/campaign_sections.php` uses an in-memory
+synthetic SQLite database to check grouping, pagination, setup isolation and
+return navigation, without mail or private configuration.
+
 ## Existing future Draft or unapproved occurrence
 
 A Draft record does not distinguish cleanup from an intentional decision. The

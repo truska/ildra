@@ -152,6 +152,18 @@ That is the acceptance test for a correct setup.
 Append new admin tabs to the end of the existing tab list unless the user explicitly requests another position. Preserve the order of established tabs.
 
 
+### Shared Admin tab appearance
+
+Use `class="nav nav-tabs admin-tabs"` on Admin tab lists, including tabs within
+an existing section. The shared rules in `admin/_bootstrap.php` provide solid
+green/white active tabs, muted green-grey inactive tabs, dark hover styling and
+visible keyboard focus. Reuse these rules instead of Bootstrap's default blue
+link text or page-specific tab colours. Mark the active link with
+`aria-current="page"` and give each tab navigation a descriptive `aria-label`.
+Keep record-count badges where counts are meaningful, including zero; the shared
+active-tab style gives the badge a contrasting white background. Existing tab
+order should be preserved unless the user requests a change.
+
 ## 11. Shared back navigation above content panels
 
 Use `render_back_navigation($url, $label, $ariaLabel)` from `helpers.php`

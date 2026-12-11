@@ -19,7 +19,13 @@ function campaign_navigation_return(mixed $value): ?string
     foreach($q as $v) if(!is_string($v))return null;
     $keep=[];
     if ($path==='campaigns.php') {
-        if(isset($q['tab']) && in_array($q['tab'],['manual','automatic'],true)) $keep=['tab'=>$q['tab']];
+        if(isset($q['tab']) && in_array($q['tab'],['manual','automatic'],true)) {
+            $keep=['tab'=>$q['tab']];
+            if($q['tab']==='automatic' && in_array($q['panel']??'',['pending','completed','setup'],true)) {
+                $keep['panel']=$q['panel'];
+                if($q['panel']==='completed' && ctype_digit($q['page']??'') && (int)$q['page']>0) $keep['page']=(int)$q['page'];
+            }
+        }
         elseif(in_array($q['view']??'',['templates','template_select'],true)) $keep=['view'=>$q['view']];
         elseif(($q['view']??'')==='edit' && ctype_digit($q['id']??'') && (int)$q['id']>0) $keep=['view'=>'edit','id'=>(int)$q['id']];
         else return null;
