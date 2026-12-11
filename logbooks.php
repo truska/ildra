@@ -302,6 +302,7 @@ $navItemEventsUrl = $basePath . '/events';
                                                 </form>
                                             <?php endif; ?>
                                         <?php else: ?>
+                                        <?php if ($horses): ?>
                                         <form method="POST" class="row g-2 align-items-start mb-2">
                                             <input type="hidden" name="action" value="add_logbook">
                                             <input type="hidden" name="logbook_type_id" value="<?php echo (int)$type['id']; ?>">
@@ -321,6 +322,10 @@ $navItemEventsUrl = $basePath . '/events';
                                                 <button class="btn btn-success btn-enter">Continue</button>
                                             </div>
                                         </form>
+                                        <?php else: ?>
+                                            <p class="text-muted small mb-2">Add a horse to your account before purchasing a logbook.</p>
+                                        <?php endif; ?>
+                                        <a class="btn btn-secondary btn-sm" href="<?php echo h($basePath); ?>/account?view=horses&amp;add_horse=1">Add Horse</a>
                                         <?php endif; ?>
                                     <?php else: ?>
                                         <div class="cta-row d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mt-2">

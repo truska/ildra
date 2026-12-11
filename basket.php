@@ -112,6 +112,10 @@ function event_url_local(array $event, string $basePath): string
     return $basePath . '/events/' . $id . '-' . $slug;
 }
 
+$basketHasMembership = (bool)array_filter($basket, static fn(array $item): bool => ($item['booking_type'] ?? '') === 'membership');
+$basketHasEntry = (bool)array_filter($basket, static fn(array $item): bool => !in_array($item['booking_type'] ?? 'ride', ['membership', 'horse_logbook'], true));
+$basketHasLogbook = (bool)array_filter($basket, static fn(array $item): bool => ($item['booking_type'] ?? '') === 'horse_logbook');
+
 $totalAmount = 0.0;
 foreach ($basket as $item) {
     $totalAmount += price_to_number($item['price'] ?? 0);
@@ -295,6 +299,15 @@ $userBalance = fetch_user_credit_balance($pdo, (int)($currentUser['id'] ?? 0));
                             </div>
                         <?php endif; ?>
                     </div>
+                    <nav class="d-flex justify-content-end flex-wrap gap-2 mt-3" aria-label="Add items to basket">
+                        <?php if (!$basketHasMembership): ?>
+                            <a class="btn btn-sm btn-secondary text-white fw-light" href="<?php echo h($basePath); ?>/memberships">Buy Membership</a>
+                        <?php endif; ?>
+                        <?php if (!$basketHasLogbook): ?>
+                            <a class="btn btn-sm btn-secondary text-white fw-light" href="<?php echo h($basePath); ?>/logbooks">Purchase Logbook</a>
+                        <?php endif; ?>
+                        <a class="btn btn-sm btn-secondary text-white fw-light" href="<?php echo h($navItemEventsUrl); ?>"><?php echo $basketHasEntry ? 'Add Another Entry' : 'Add Entry'; ?></a>
+                    </nav>
                 </div>
                 <div class="col-lg-4">
                     <div class="card-soft p-3">
@@ -307,10 +320,6 @@ $userBalance = fetch_user_credit_balance($pdo, (int)($currentUser['id'] ?? 0));
                         </div>
                         <?php $summaryCoupon = $savedCoupon; $couponInputError = $result['message'] ?? ''; include __DIR__ . '/views/purchase_coupon.php'; ?>
                         <a class="btn btn-success w-100<?php echo !$basket ? ' disabled' : ''; ?>" href="<?php echo h($basePath); ?>/checkout">CHECKOUT</a>
-                        <?php
-                        $basketHasMembership = (bool)array_filter($basket, static fn(array $item): bool => ($item['booking_type'] ?? '') === 'membership');
-                        $basketHasEntry = (bool)array_filter($basket, static fn(array $item): bool => !in_array($item['booking_type'] ?? 'ride', ['membership', 'horse_logbook'], true));
-                        ?>
                         <div class="row g-2 mt-0">
                             <div class="<?php echo $basketHasMembership ? 'col-6' : 'col-12'; ?>">
                                 <a class="btn btn-secondary text-white fw-light w-100 h-100 d-flex align-items-center justify-content-center" href="<?php echo h($navItemEventsUrl); ?>"><?php echo $basketHasEntry ? 'Add more Entries' : 'Add entry'; ?></a>

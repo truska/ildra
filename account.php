@@ -2435,7 +2435,7 @@ $accountIntroAutoOpen = false;
         <?php if ($accountFocusHorses && $accountView === 'people' && empty($editHorse)): ?>
         document.getElementById('horses')?.scrollIntoView({block: 'start'});
         <?php endif; ?>
-        <?php if ($accountView === 'people' && (!empty($editHorse) || (($action ?? '') === 'save_horse' && !empty($alerts)))): ?>
+        <?php if ($accountView === 'people' && (!empty($editHorse) || ($accountFocusHorses && ($_GET['add_horse'] ?? '') === '1') || (($action ?? '') === 'save_horse' && !empty($alerts)))): ?>
         const horseEditorModalEl = document.getElementById('horseEditorModal');
         if (horseEditorModalEl) {
             new bootstrap.Modal(horseEditorModalEl).show();
