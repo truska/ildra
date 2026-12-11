@@ -200,5 +200,16 @@ namespace DeliveryFixture {
     }
     check($xpath->query('//input[@name="email_ses_region" and @value="eu-north-1"]')->length === 1, 'SES region missing');
     check(!str_contains($html, 'fixture-ses-secret') && !str_contains($html, 'fixture-truska-secret'), 'Settings template exposed a password');
+    foreach ([['ses', null, 'ses'], ['truska', null, 'truska'], ['ses', 'truska', 'truska'], ['truska', 'ses', 'ses']] as [$default, $choice, $expected]) {
+        $emailSettings = array_replace($base, ['email_delivery_default'=>$default]);
+        $_POST = $choice === null ? [] : ['test_system'=>$choice];
+        ob_start();
+        eval('namespace DeliveryFixture; ' . substr($template, $start, $end - $start));
+        $testHtml = ob_get_clean();
+        @$dom->loadHTML($testHtml);
+        $testXpath = new \DOMXPath($dom);
+        check($testXpath->query('//select[@name="test_system"]/option[@selected and @value="'.$expected.'"]')->length === 1, 'Test system must follow saved default or explicit choice');
+        check($testXpath->query('//select[@name="test_system"]/option')->length === 2, 'Test system choices lost');
+    }
     echo "PASS: email routing, separate credentials/senders, defaults, all message kinds, tests, redirect, logs, attachments and failure isolation. No emails sent.\n";
 }

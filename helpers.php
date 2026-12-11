@@ -39,6 +39,12 @@ function h($value): string
 /**
  * Shared navigation above a content panel. Load views/header_styles.php.
  */
+/** Reusable notice for sensitive Admin settings; place inside the relevant form. */
+function render_admin_settings_warning(): string
+{
+    return '<div class="alert alert-danger py-2 mb-3" role="note"><strong>Warning:</strong> Do not change anything on this page unless you are sure of what you are doing. Contact admin for more information.</div>';
+}
+
 function render_back_navigation(string $url, string $label, string $ariaLabel = 'Page navigation'): string
 {
     return '<nav class="page-back-navigation" aria-label="' . h($ariaLabel) . '">'

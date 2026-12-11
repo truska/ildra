@@ -72,7 +72,7 @@ if ($view === 'settings') {
         } else {
             $siteSettings = getSiteSettings($pdo);
             $testSettings = getEmailSettings($pdo);
-            $testSystem = (string)($_POST['test_system'] ?? 'truska');
+            $testSystem = (string)($_POST['test_system'] ?? $testSettings['email_delivery_default'] ?? 'truska');
             if ($testSystem === 'ses') {
                 $testSettings = emailSesSettings($testSettings);
             }
@@ -195,6 +195,7 @@ if ($view === 'settings') {
 
     <div class="card-soft p-4">
         <form method="post" class="needs-validation" novalidate>
+            <?php echo render_admin_settings_warning(); ?>
             <input type="hidden" name="action" value="save_settings">
 
             <div class="panel-soft p-3 p-lg-4 mb-3">
@@ -411,8 +412,10 @@ if ($view === 'settings') {
                         <?php echo $fieldWarning('test_system'); ?>
                         <label class="form-label fw-semibold" for="test_system">Sending system</label>
                         <select class="form-select<?php echo isset($fieldErrors['test_system']) ? ' is-invalid' : ''; ?>" id="test_system"<?php echo $fieldAttributes('test_system'); ?> name="test_system">
-                            <option value="truska">Truska</option>
-                            <option value="ses" <?php echo ($_POST['test_system'] ?? '') === 'ses' ? 'selected' : ''; ?>>Amazon SES</option>
+                            <?php $selectedTestSystem = (string)($_POST['test_system'] ?? $emailSettings['email_delivery_default'] ?? 'truska'); ?>
+                            <?php foreach (['truska' => 'Truska', 'ses' => 'Amazon SES'] as $value => $label): ?>
+                                <option value="<?php echo h($value); ?>" <?php echo $selectedTestSystem === $value ? 'selected' : ''; ?>><?php echo h($label); ?></option>
+                            <?php endforeach; ?>
                         </select>
                     </div>
                     <div class="col-12 col-lg-3 d-flex justify-content-lg-end">
