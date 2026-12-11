@@ -47,7 +47,7 @@ if ($pdo) {
         FROM horses h
         LEFT JOIN users u ON u.id = h.owner_user_id
         WHERE h.id <> 1
-        ORDER BY h.name ASC, h.id ASC
+        ORDER BY logbook_year DESC, h.name ASC, h.id ASC
     ");
     $rows = $stmt->fetchAll() ?: [];
     foreach ($rows as &$row) {
@@ -68,12 +68,12 @@ $tableColumns = [
     'breed'=>['label'=>'Breed','sortable'=>true,'filter'=>'text','placeholder'=>'Search breed'],
     'colour'=>['label'=>'Colour','sortable'=>true,'filter'=>'text','placeholder'=>'Search colour'],
     'owner'=>['label'=>'Owner (user)','sortable'=>true,'filter'=>'select','options'=>$ownerOptions,'value'=>static fn(array $r):string=>trim((string)($r['owner_email']??''))?:'__none__'],
-    'logbook_year'=>['label'=>'Logbook year','sortable'=>true,'filter'=>'text','placeholder'=>'Search year'],
+    'logbook_year'=>['label'=>'Logbook year','sortable'=>true,'compare'=>'number','filter'=>'text','placeholder'=>'Search year'],
     'logbook_status'=>['label'=>'Logbook status','sortable'=>true,'filter'=>'select','options'=>['active'=>'Active','pending'=>'Pending','expired'=>'Expired','none'=>'None'],'value'=>static fn(array $r):string=>(string)($r['logbook_status_display']??'none')],
     'status'=>['label'=>'Status','sortable'=>true,'filter'=>'select','options'=>['active'=>'Active','archived'=>'Archived'],'value'=>static fn(array $r):string=>!empty($r['is_archived'])?'archived':'active'],
     'actions'=>['label'=>'Actions'],
 ];
-$table=admin_table_prepare($rows,$tableColumns,'name');$rows=$table['rows'];$filters=$table['filters'];$sortKey=$table['sort_key'];$sortDir=$table['sort_dir'];
+$table=admin_table_prepare($rows,$tableColumns,'logbook_year','desc');$rows=$table['rows'];$filters=$table['filters'];$sortKey=$table['sort_key'];$sortDir=$table['sort_dir'];
 
 admin_layout_start('Horses', 'horses');
 ?>
