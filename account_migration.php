@@ -102,7 +102,7 @@ function migrationRecipient(PDO $pdo, int $uid): array
 
 function migrationRequiredRedirect(PDO $pdo, ?string $host = null): string
 {
-    return migrationDeliveryRedirect(migrationEnvironment($pdo,$host),getEmailSettings($pdo));
+    return migrationDeliveryRedirect(migrationEnvironment($pdo,$host),migrationDeliverySettings($pdo));
 }
 
 function migrationDeliveryCounts(PDO $pdo, int $uid): array

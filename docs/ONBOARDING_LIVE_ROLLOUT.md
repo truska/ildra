@@ -161,3 +161,95 @@ confirmation archives the account and imported Person, records the onboarding
 rejection and stops reminders. Manual user archives also revoke onboarding.
 Existing saved campaign text is not overwritten during deployment. Reminders
 reuse the originally sent message, including its original links.
+
+## Jailed cron installation paths — 11 December 2026
+
+The automatic migration worker validates each run through
+`processMigrationMailQueue()` → `migrationMailValidateRun()` →
+`migrationAuthorizeAdmin()` → `migrationEnvironment()` →
+`migrationProductionEnvironmentAllowed()`. Normal HTTP/host CLI execution sees
+`realpath(__DIR__)` as the host installation root. Jailkit cron can see the same
+installation as `/web`, so a strict comparison against the pinned host root
+previously rejected it with “Account migration is disabled in this environment.”
+
+The destination may now explicitly map a **CLI-only** root alias in its existing
+`../private/account-migration.php`. Keep the host `web_root` pin unchanged. Add
+only this credential-free fragment to that private array on the affected live
+installation, preserving all other entries:
+
+```php
+'web_root' => '/var/www/clients/client1/web4/web',
+'cli_root_mappings' => [
+    '/web' => '/var/www/clients/client1/web4/web',
+],
+```
+
+An alias is accepted only when PHP's real SAPI is `cli`, the observed real root
+exactly matches a mapping key, and its target exactly equals the pinned
+`web_root`. Paths must be absolute and contain no empty, dot or parent components.
+No prefix, wildcard or universal `/web` exception exists. Database name, enabled
+opt-in, approved host/HTTPS origin, operator's current active role, delivery mode,
+reviewed campaign revision and redirect destination still have to match. HTTP
+requests cannot use the alias. Import authorisation/preparation keeps its existing
+exact-root check; this mapping is used by the migration runtime validation path,
+not as a general import, database or server configuration override.
+
+Do not replace the pinned root with `/web`, copy another site's private config,
+or change database/SMTP credentials. The private mapping is destination-local
+and must not be committed. `config.account-migration.example.php` documents the
+optional key and leaves its mapping empty by default.
+
+### Deploy and verify without sending
+
+1. Back up the destination source/private rollout config and database according
+   to DEPLOYMENT.md. Pull the approved development commit with
+   `git pull --ff-only` in `/var/www/clients/client1/web4/web`. No SQL/schema
+   migration is needed. Deploy account_migration.php and migration_rollout.php
+   together with scripts/validate_migration_mail_run.php; verify file readability
+   (normally 664). Do not patch shared source on live.
+2. Identify the existing affected run by its recorded error and ID with read-only
+   queries or Admin. Leave its paused/needs-review status unchanged. Add the
+   exact private mapping above after backing up that private file. Preserve
+   enabled, host, database, origin, delivery mode and all other existing values.
+3. Set the actual reviewed run ID in the following commands (123 is only an
+   example). From a privileged host shell, first check the host execution path,
+   then the actual `web4` Jailkit shell context used by cron:
+
+   ```bash
+   cd /var/www/clients/client1/web4/web
+   MIGRATION_RUN_ID=123
+   /usr/bin/php8.4 scripts/validate_migration_mail_run.php --run-id="$MIGRATION_RUN_ID"
+   su -s /usr/sbin/jk_chrootsh -c "/usr/bin/php8.4 /web/scripts/validate_migration_mail_run.php --run-id=$MIGRATION_RUN_ID" web4
+   ```
+
+   The second command must run as `web4` through `/usr/sbin/jk_chrootsh`; running
+   host PHP against the host path alone does not verify the jail. It should
+   report execution root `/web`, the unchanged host pin, PASS and exit code 0.
+   The host command should report the exact canonical host root and PASS.
+4. Recheck that the run status/counters have not changed as a result of validation.
+   A PASS checks the same validator as the worker; it does not approve/resume a
+   run or establish that the global sending switch is enabled. A run already
+   marked Needs review stays that way. After verification, any restart remains
+   the existing reviewed cancellation/new-preview workflow; do not reset claims,
+   requeue already-delivered/uncertain recipients or alter historical evidence
+   as part of this fix.
+
+The new script requires PHP CLI and an explicit existing run ID. It loads the
+installation's existing private database configuration through loadAppConfig(),
+without bootstrap, session startup, schema helpers, transport or queue processing.
+It starts a read-only database transaction and always rolls it back. Migration
+redirect validation now reads just its two existing site settings, with the same
+defaults/normalisation as getEmailSettings(), avoiding that general loader's schema
+preparation. It prints no credentials or recipient list. It must not send email,
+process a queue, change a run or change any records. Missing/mismatched config or
+operator/campaign/delivery state returns a nonzero exit code.
+
+Do not invoke `/web/cron/email_campaigns.php` as a verification command. No service,
+jail permission, cron schedule or database credential changes are needed.
+Development does not have live jail/data access; actual Jailkit verification is a
+live Codex step. Synthetic coverage is
+`php scripts/tests/migration_cron_environment.php` and
+`php scripts/tests/migration_rollout.php`; the former includes a SELECT-only
+fixture execution of the real validation-only script. The temporary-table
+migration queue regression and offline email-delivery tests also pass, with all
+mail simulated.

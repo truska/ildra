@@ -573,3 +573,22 @@ one-minute pause. No new schedule, default batch-size value or private config
 change is required, and other campaign delivery is unchanged. Viewing the queue
 sends nothing. Starting a run requires a reviewed/confirmed list. Do not run the
 sending cron or start a real queue for verification; preserve onboarding logs.
+
+
+## Migration cron Jailkit root mapping — 11 December 2026
+
+Follow [the exact host/jail verification steps](ONBOARDING_LIVE_ROLLOUT.md#jailed-cron-installation-paths--11-december-2026).
+Source-only correction; no SQL/schema migration. Back up and deploy the approved
+development commit with `git pull --ff-only`. In the existing destination private
+account-migration.php, preserve the host web_root pin and add the explicit
+cli_root_mappings entry from `/web` to `/var/www/clients/client1/web4/web` for this
+installation only. All database, host/origin, operator and delivery-mode checks
+remain. No private file, service, jail permission or credential is changed by the
+source commit. Do not copy development private config to live.
+
+Use scripts/validate_migration_mail_run.php --run-id=<reviewed ID> from the host
+and as web4 through /usr/sbin/jk_chrootsh. This is a read-only validation command,
+not a worker; it neither sends email nor changes the run. Keep existing
+needs-review/paused state and delivery evidence unchanged during verification.
+Do not run cron/email_campaigns.php as a smoke test or automatically reset the
+failed run. Served new scripts normally use mode 664 and retain the CLI guard.
