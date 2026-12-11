@@ -11,6 +11,7 @@ namespace DeliveryFixture {
     final class State {
         public static array $settings = [];
         public static array $private = [];
+        public static array $legacy = [];
         public static array $log = [];
         public static array $sent = [];
         public static bool $fail = false;
@@ -32,7 +33,7 @@ namespace DeliveryFixture {
     function email_environment_config(): array { return State::$private; }
     function getEmailSettings(?PDO $pdo): array { return State::$settings; }
     function ensureEmailTables(PDO $pdo): void {}
-    function legacyEmailCsvSettings(): array { return []; }
+    function legacyEmailCsvSettings(): array { return State::$legacy; }
     function logEmail(PDO $pdo, array $row): int { State::$log = $row; return 1; }
     function updateEmailLog(PDO $pdo, int $id, array $row): void { State::$log = array_replace(State::$log, $row); }
     function emailDeliveryRecordTransport(PDO $pdo,int $id,array $receipt,int $duration): void {}
@@ -82,22 +83,28 @@ namespace DeliveryFixture {
         return send_logged_email($pdo, 'recipient@example.test', 'Fixture', '<p>Fixture</p>', 'Fixture', $meta, [['filename' => 'fixture.txt', 'content' => 'fixture']], ['additional@example.test']);
     };
     foreach ([
-        [[], 'cc@example.test', 'bcc@example.test'],
-        [['cc_default'=>'private-cc@example.test','bcc_default'=>'private-bcc@example.test'], 'private-cc@example.test', 'private-bcc@example.test'],
-        [['cc_default'=>'','bcc_default'=>''], '', ''],
-        [['cc_default'=>''], '', 'bcc@example.test'],
-        [['bcc_default'=>''], 'cc@example.test', ''],
-    ] as [$overrides, $expectedCc, $expectedBcc]) {
+        [],
+        ['cc_default'=>'private-cc@example.test','bcc_default'=>'private-bcc@example.test'],
+        ['cc_default'=>'','bcc_default'=>''],
+        ['cc_default'=>''],
+        ['bcc_default'=>''],
+    ] as $overrides) {
         State::$settings = $base;
         State::$private = ['outbound'=>array_replace(['host'=>'smtp.example.test','from_name'=>'Fixture'], $overrides), 'ses'=>['username'=>'ses-user','password'=>'fixture-ses-secret']];
         $resolved = resolvedEmailSettings($pdo);
-        check($resolved['email_cc_default'] === $expectedCc && $resolved['email_bcc_default'] === $expectedBcc, 'Private CC/BCC precedence incorrect');
+        check($resolved['email_cc_default'] === $base['email_cc_default'] && $resolved['email_bcc_default'] === $base['email_bcc_default'], 'Private transport changed Admin CC/BCC');
         State::$settings = array_replace($resolved, ['email_test_redirect_enabled'=>'1','email_test_redirect_to'=>'redirect@example.test']);
         foreach (['truska','ses'] as $system) {
             check($send(['type'=>'test','delivery_system'=>$system]), 'Resolved redirect send failed');
             check(State::$sent[0][3] === 'redirect@example.test' && State::$sent[0][4] === [] && State::$sent[0][5] === [], 'Resolved settings redirect leaked original CC/BCC');
         }
     }
+    // Empty Admin defaults must not revive old CSV or private recipients.
+    State::$settings = array_replace($base, ['email_cc_default'=>'','email_bcc_default'=>'']);
+    State::$legacy = ['email_cc_default'=>'legacy-cc@example.test','email_bcc_default'=>'legacy-bcc@example.test'];
+    $resolved = resolvedEmailSettings($pdo);
+    check($resolved['email_cc_default'] === '' && $resolved['email_bcc_default'] === '', 'Legacy settings replaced empty Admin defaults');
+    State::$legacy = [];
     State::$settings = $base;
     State::$private = ['ses'=>['username'=>'ses-user','password'=>'fixture-ses-secret']];
     check($send(['kind' => 'password_reset']), 'Legacy send failed');

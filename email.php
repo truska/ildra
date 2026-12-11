@@ -309,7 +309,7 @@ function getEmailSettings(?PDO $pdo): array
     }
 
     $csv = legacyEmailCsvSettings();
-    foreach (['email_from_name', 'email_from_email', 'email_reply_to', 'email_cc_default', 'email_bcc_default', 'email_smtp_host', 'email_smtp_port', 'email_smtp_secure'] as $k) {
+    foreach (['email_from_name', 'email_from_email', 'email_reply_to', 'email_smtp_host', 'email_smtp_port', 'email_smtp_secure'] as $k) {
         if (
             trim((string)($settings[$k] ?? '')) === ''
             && isset($csv[$k])
@@ -329,13 +329,6 @@ function getEmailSettings(?PDO $pdo): array
         // Reply-to is a public, site-managed contact address. Keep it separate
         // from private SMTP transport credentials and the no-reply From address.
         $settings['email_return_path'] = '';
-        // Missing private keys retain Admin defaults; explicit empty values clear them.
-        if (array_key_exists('cc_default', $privateOutbound)) {
-            $settings['email_cc_default'] = (string)$privateOutbound['cc_default'];
-        }
-        if (array_key_exists('bcc_default', $privateOutbound)) {
-            $settings['email_bcc_default'] = (string)$privateOutbound['bcc_default'];
-        }
         $settings['email_smtp_host'] = trim((string)($privateOutbound['host'] ?? ''));
         $settings['email_smtp_port'] = (string)((int)($privateOutbound['port'] ?? 587));
         $settings['email_smtp_secure'] = strtolower(trim((string)($privateOutbound['secure'] ?? 'tls')));

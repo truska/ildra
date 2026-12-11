@@ -161,14 +161,15 @@ acceptance without claiming confirmed delivery. Validation used offline signatur
 fixtures, temporary tables, a loopback SMTP fixture and synthetic browser panels.
 No real email was sent by those checks.
 
-## Private CC/BCC precedence — 11 December 2026
+## Admin default CC/BCC — 11 December 2026
 
-Private outbound SMTP configuration overrides Admin CC/BCC defaults only when
-`cc_default` or `bcc_default` explicitly exists, independently for each key.
-An explicitly empty value still clears the corresponding default; an absent
-key preserves the Admin value. Testing redirects continue to remove all original
-CC/BCC recipients, including additional per-message CC addresses.
+Admin → Mail Settings is the sole source of default CC/BCC recipients. Private
+transport configuration and legacy CSV defaults cannot replace these values,
+including when Admin leaves them empty. Obsolete private recipient keys are
+ignored regardless of their contents and should be removed from destination
+configuration after deployment. SMTP/SES credentials and transport settings
+remain private and unchanged. Testing redirects remove all original CC/BCC,
+including additional per-message CC addresses.
 `php scripts/test_email_delivery.php` exercises the actual settings resolver
-with offline Admin/private fixtures for absent, addressed, empty and mixed keys,
-then verifies redirect clearing through both transports. No real emails or
-private configuration changes are needed for these checks.
+with offline Admin/private fixtures and verifies redirect clearing through both
+transports. No real email is sent.
