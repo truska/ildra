@@ -111,12 +111,141 @@ function weeklyRideNoticeContent(PDO $pdo, string $baseUrl): array
     $text="{{weekly_intro_text}}\n\nNext Ride or Event\n\n";foreach($rows as $event)$text.=(string)$event['title']."\n".format_display_date($event['event_date']??null,'')." · ".(string)($event['venue']??'')."\n".$baseUrl.'/event.php?id='.(int)$event['id']."\n\n";$text.="Full calendar: {$calendarUrl}\n\nIf the button does not work, copy and paste this link into your browser:\n{$calendarUrl}\n\n{{weekly_outro_text}}";return ['html'=>$html,'text'=>$text];
 }
 
+/** Database-scoped locks cover CLI and Admin callers, including separate hosts. */
+function emailCampaignLock(PDO $pdo, string $scope): ?string
+{
+    $database = (string)$pdo->query('SELECT DATABASE()')->fetchColumn();
+    $name = 'ildra_campaign_' . sha1($database . ':' . $scope);
+    $stmt = $pdo->prepare('SELECT GET_LOCK(:name, 0)');
+    $stmt->execute([':name'=>$name]);
+    return (int)$stmt->fetchColumn() === 1 ? $name : null;
+}
+
+function emailCampaignUnlock(PDO $pdo, string $name): void
+{
+    $stmt = $pdo->prepare('SELECT RELEASE_LOCK(:name)');
+    $stmt->execute([':name'=>$name]);
+}
+
+function weeklyRideNoticeNextOccurrence(DateTimeImmutable $now): DateTimeImmutable
+{
+    $now = $now->setTimezone(new DateTimeZone('Europe/London'));
+    $next = $now->setTime(9, 30);
+    while ((int)$next->format('N') !== 1 || $next <= $now) {
+        $next = $next->modify('+1 day')->setTime(9, 30);
+    }
+    return $next;
+}
+
+function weeklyRideNoticeScheduledAt(array $campaign): ?DateTimeImmutable
+{
+    $value = (string)($campaign['scheduled_at'] ?? '');
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, new DateTimeZone('Europe/London'));
+    return $date && $date->format('Y-m-d H:i:s') === $value && $date->format('N H:i:s') === '1 09:30:00' ? $date : null;
+}
+
+/** Preserve every recipient row and every linked production mail log as evidence. */
+function weeklyRideNoticeEvidence(PDO $pdo, array $campaign): array
+{
+    $stmt = $pdo->prepare("SELECT COUNT(*) rows_count, COALESCE(SUM(status='sending' OR (status='pending' AND (attempt_count>0 OR email_log_id IS NOT NULL OR sent_at IS NOT NULL))),0) uncertain, COALESCE(SUM(status='failed'),0) failed FROM email_campaign_recipients WHERE campaign_id=:id");
+    $stmt->execute([':id'=>(int)$campaign['id']]);
+    $evidence = $stmt->fetch() ?: [];
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM email_log WHERE CASE WHEN JSON_VALID(meta_json) THEN CAST(JSON_UNQUOTE(JSON_EXTRACT(meta_json,'$.campaign_id')) AS UNSIGNED)=:id AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(meta_json,'$.kind')),'') NOT IN ('campaign_test','campaign_limited_test') ELSE 0 END");
+    $stmt->execute([':id'=>(int)$campaign['id']]);
+    $evidence['logs'] = (int)$stmt->fetchColumn();
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM email_campaigns WHERE campaign_type='weekly_ride_notice' AND scheduled_at=:scheduled");
+    $stmt->execute([':scheduled'=>$campaign['scheduled_at']]);
+    $evidence['occurrences'] = (int)$stmt->fetchColumn();
+    $evidence['activity'] = (int)($evidence['rows_count']??0) > 0 || $evidence['logs'] > 0;
+    foreach (['recipient_count','sent_count','failed_count','opened_count'] as $key) {
+        if ((int)($campaign[$key]??0) > 0) $evidence['activity'] = true;
+    }
+    if (!empty($campaign['started_at']) || !empty($campaign['completed_at'])) $evidence['activity'] = true;
+    return $evidence;
+}
+
+function weeklyRideNoticeState(PDO $pdo, array $campaign, ?DateTimeImmutable $now = null): array
+{
+    $now = ($now ?? emailCampaignLocalNow())->setTimezone(new DateTimeZone('Europe/London'));
+    $date = weeklyRideNoticeScheduledAt($campaign);
+    $stmt = $pdo->prepare("SELECT is_active FROM email_campaign_templates WHERE id=:id AND template_key='weekly_ride_notice'");
+    $stmt->execute([':id'=>(int)($campaign['template_id']??0)]);
+    $active = (bool)$stmt->fetchColumn();
+    $enabled = (string)(getSiteSettings($pdo)['campaign_live_sending_enabled']??'0') === '1';
+    $evidence = weeklyRideNoticeEvidence($pdo, $campaign);
+    $status = (string)($campaign['status']??'draft');
+    $reasons = [];
+    if (!$active) $reasons[] = 'Template inactive or unavailable; the scheduler will not send this occurrence.';
+    if (!$enabled) $reasons[] = 'Global automatic sending is disabled.';
+    if (!$date) $reasons[] = 'The occurrence must be scheduled for Monday 09:30 Europe/London.';
+    elseif ($date->format('Y-m-d') < $now->format('Y-m-d')) $reasons[] = 'Historical occurrence: automatic catch-up is blocked.';
+    if ($evidence['occurrences'] !== 1) $reasons[] = 'Duplicate occurrences exist for this time; review them without deleting delivery evidence.';
+    if ((int)($evidence['uncertain']??0) > 0) $reasons[] = 'Delivery is uncertain. Review Email history before any further delivery.';
+    if ((int)($evidence['failed']??0) > 0 || (int)($campaign['failed_count']??0) > 0 || $status === 'failed') $reasons[] = 'Delivery failed; automatic retry is blocked. Review Email history.';
+    if ($status === 'paused') $reasons[] = 'This occurrence was deliberately paused; it will not be automatically approved.';
+    elseif ($status === 'cancelled') $reasons[] = 'This occurrence was cancelled; it will not be recreated.';
+    elseif ($status === 'draft') $reasons[] = 'Draft occurrence: an administrator must explicitly recover it; the original intent cannot be inferred.';
+    elseif ($status !== 'sent' && empty($campaign['live_send_approved'])) $reasons[] = 'This occurrence is not approved; explicit recovery is required.';
+    // A scheduled row with evidence may have had its state reset. Never snapshot it again.
+    if ($status === 'scheduled' && $evidence['activity']) $reasons[] = 'Scheduled occurrence has prior recipient or delivery activity; review is required.';
+    if ($status === 'sending' && (empty($campaign['started_at']) || (int)($evidence['rows_count']??0) === 0)) $reasons[] = 'Sending state has incomplete delivery evidence; review is required.';
+    $recoverable = $active && $date && $date > $now && $evidence['occurrences'] === 1 && !$evidence['activity']
+        && ($status === 'draft' || ($status === 'scheduled' && empty($campaign['live_send_approved'])));
+    $label = match ($status) {
+        'sent'=>'Sent', 'paused'=>'Paused', 'cancelled'=>'Cancelled',
+        default=>$reasons ? 'Needs attention' : ($status === 'sending' ? 'Sending' : 'Scheduled'),
+    };
+    return ['label'=>$label,'reasons'=>$reasons,'recoverable'=>$recoverable,'template_active'=>$active,'global_enabled'=>$enabled,'evidence'=>$evidence,'date'=>$date];
+}
+
+function weeklyRideNoticeAdminAction(PDO $pdo, int $id, string $scheduled, string $action, array $actor, string $csrf, string $expectedCsrf, bool $confirmed): void
+{
+    if (!in_array(strtolower((string)($actor['role']??'')), ['developer','superadmin','admin'], true)) throw new RuntimeException('Only Admin, Superadmin or Developer may manage a weekly occurrence.');
+    if ($expectedCsrf === '' || !hash_equals($expectedCsrf, $csrf)) throw new RuntimeException('Your session token expired. Please try again.');
+    if (!$confirmed) throw new RuntimeException('Confirm the occurrence action first.');
+    if (!in_array($action, ['recover_weekly','pause_weekly','cancel_weekly'], true)) throw new RuntimeException('Invalid weekly occurrence action.');
+    $lock = emailCampaignLock($pdo, 'weekly_occurrences');
+    if (!$lock) throw new RuntimeException('The weekly scheduler is busy. Try again.');
+    $campaignLock = null;
+    try {
+        $campaignLock = emailCampaignLock($pdo, 'campaign:'.$id);
+        if (!$campaignLock) throw new RuntimeException('This occurrence is being processed. Try again.');
+        $pdo->beginTransaction();
+        $stmt = $pdo->prepare("SELECT * FROM email_campaigns WHERE id=:id AND campaign_type='weekly_ride_notice' FOR UPDATE");
+        $stmt->execute([':id'=>$id]);
+        $campaign = $stmt->fetch();
+        if (!$campaign || !hash_equals((string)$campaign['scheduled_at'], $scheduled)) throw new RuntimeException('The occurrence changed. Reload and review its date/time.');
+        $state = weeklyRideNoticeState($pdo, $campaign);
+        if ($action === 'recover_weekly') {
+            if (!$state['recoverable']) throw new RuntimeException('Only an untouched future Draft/unapproved occurrence with an active template and no delivery evidence can be recovered.');
+            $stmt = $pdo->prepare("UPDATE email_campaigns SET status='scheduled',live_send_approved=1,approved_by_user_id=:actor,approved_at=:now WHERE id=:id");
+            $stmt->execute([':actor'=>(int)$actor['id'],':now'=>emailCampaignLocalNow()->format('Y-m-d H:i:s'),':id'=>$id]);
+        } else {
+            if (!in_array((string)$campaign['status'], ['draft','scheduled','sending','paused'], true)) throw new RuntimeException('This occurrence cannot be paused or cancelled in its current state.');
+            $stmt = $pdo->prepare('UPDATE email_campaigns SET status=:status,live_send_approved=0 WHERE id=:id');
+            $stmt->execute([':status'=>$action === 'pause_weekly' ? 'paused' : 'cancelled',':id'=>$id]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    } finally {
+        if ($campaignLock) emailCampaignUnlock($pdo, $campaignLock);
+        emailCampaignUnlock($pdo, $lock);
+    }
+}
+
 function ensureWeeklyRideNoticeCampaign(PDO $pdo): void
 {
-    ensureEmailCampaignTables($pdo);$now=emailCampaignLocalNow();$next=$now->setTime(9,30);while((int)$next->format('N')!==1||$next<=$now)$next=$next->modify('+1 day')->setTime(9,30);
-    $scheduled=$next->format('Y-m-d H:i:s');$exists=$pdo->prepare("SELECT 1 FROM email_campaigns WHERE campaign_type='weekly_ride_notice' AND scheduled_at=:scheduled LIMIT 1");$exists->execute([':scheduled'=>$scheduled]);if($exists->fetchColumn())return;
-    $t=$pdo->prepare("SELECT * FROM email_campaign_templates WHERE template_key='weekly_ride_notice' AND is_active=1 LIMIT 1");$t->execute();$template=$t->fetch();if(!$template)return;$settings=getSiteSettings($pdo);$body=weeklyRideNoticeContent($pdo,emailCampaignBaseUrl($settings));
-    $insert=$pdo->prepare("INSERT INTO email_campaigns (name,campaign_type,category,template_id,audience_preset,membership_year,address_strategy,renderer_key,intro_html,outro_html,subject_template,html_template,text_template,status,scheduled_at,batch_size,live_send_approved) VALUES ('Weekly Ride Notice','weekly_ride_notice','ride_notice',:template,'all_users',:year,'person_first','weekly_ride_notice',:intro,:outro,:subject,:html,:text,'scheduled',:scheduled,:batch,1)");$insert->execute([':template'=>(int)$template['id'],':year'=>(int)$next->format('Y'),':intro'=>(string)($template['intro_html']??''),':outro'=>(string)($template['outro_html']??''),':subject'=>(string)$template['subject_template'],':html'=>$body['html'],':text'=>$body['text'],':scheduled'=>$scheduled,':batch'=>max(1,(int)($settings['campaign_default_batch_size']??25))]);
+    ensureEmailCampaignTables($pdo);
+    $lock = emailCampaignLock($pdo, 'weekly_occurrences');
+    if (!$lock) return;
+    try {
+        $next = weeklyRideNoticeNextOccurrence(emailCampaignLocalNow());
+        $scheduled=$next->format('Y-m-d H:i:s');$exists=$pdo->prepare("SELECT 1 FROM email_campaigns WHERE campaign_type='weekly_ride_notice' AND scheduled_at=:scheduled LIMIT 1");$exists->execute([':scheduled'=>$scheduled]);if($exists->fetchColumn())return;
+        $t=$pdo->prepare("SELECT * FROM email_campaign_templates WHERE template_key='weekly_ride_notice' AND is_active=1 LIMIT 1");$t->execute();$template=$t->fetch();if(!$template)return;$settings=getSiteSettings($pdo);$body=weeklyRideNoticeContent($pdo,emailCampaignBaseUrl($settings));
+        $insert=$pdo->prepare("INSERT INTO email_campaigns (name,campaign_type,category,template_id,audience_preset,membership_year,address_strategy,renderer_key,intro_html,outro_html,subject_template,html_template,text_template,status,scheduled_at,batch_size,live_send_approved) VALUES ('Weekly Ride Notice','weekly_ride_notice','ride_notice',:template,'all_users',:year,'person_first','weekly_ride_notice',:intro,:outro,:subject,:html,:text,'scheduled',:scheduled,:batch,1)");$insert->execute([':template'=>(int)$template['id'],':year'=>(int)$next->format('Y'),':intro'=>(string)($template['intro_html']??''),':outro'=>(string)($template['outro_html']??''),':subject'=>(string)$template['subject_template'],':html'=>$body['html'],':text'=>$body['text'],':scheduled'=>$scheduled,':batch'=>max(1,(int)($settings['campaign_default_batch_size']??25))]);
+    } finally { emailCampaignUnlock($pdo, $lock); }
 }
 
 function syncEventReminderCampaigns(PDO $pdo, int $eventId): void
@@ -339,48 +468,65 @@ function emailCampaignRecipientStillConsented(PDO $pdo,array $campaign,array $re
 
 function processEmailCampaignBatch(PDO $pdo,int $campaignId): array
 {
-    ensureEmailCampaignTables($pdo); $settings=getSiteSettings($pdo);
-    if((string)($settings['campaign_live_sending_enabled']??'0')!=='1') return ['sent'=>0,'failed'=>0,'blocked'=>'Campaign live sending is disabled.'];
-    $stmt=$pdo->prepare("SELECT * FROM email_campaigns WHERE id=:id AND status IN ('scheduled','sending') AND live_send_approved=1 LIMIT 1"); $stmt->execute([':id'=>$campaignId]); $campaign=$stmt->fetch();
-    if(!$campaign)return ['sent'=>0,'failed'=>0,'blocked'=>'Campaign is not approved for sending.'];
-    $automatedEventTypes=['event_entries_open_members','event_entries_open_non_members','event_entries_closing','weekly_ride_notice'];
-    if(in_array((string)$campaign['campaign_type'],$automatedEventTypes,true)){
-        if((string)$campaign['campaign_type']==='weekly_ride_notice'){ if((int)($campaign['recipient_count']??0)===0){$body=weeklyRideNoticeContent($pdo,emailCampaignBaseUrl($settings));$pdo->prepare('UPDATE email_campaigns SET html_template=:html,text_template=:text WHERE id=:id')->execute([':html'=>$body['html'],':text'=>$body['text'],':id'=>$campaignId]);emailCampaignSnapshotRecipients($pdo,$campaignId);$stmt->execute([':id'=>$campaignId]);$campaign=$stmt->fetch()?:$campaign;} }
-        else { $eventStmt=$pdo->prepare("SELECT status,send_reminder_emails FROM events WHERE id=:id LIMIT 1");$eventStmt->execute([':id'=>(int)$campaign['event_id']]);$event=$eventStmt->fetch()?:[];
-        if((string)($event['status']??'')!=='published'||empty($event['send_reminder_emails'])){
-            $pdo->prepare("UPDATE email_campaigns SET status='cancelled' WHERE id=:id")->execute([':id'=>$campaignId]);
-            return ['sent'=>0,'failed'=>0,'blocked'=>'Automated event reminders are disabled or the event is not published.'];
+    ensureEmailCampaignTables($pdo);
+    $lock = emailCampaignLock($pdo, 'campaign:'.$campaignId);
+    if (!$lock) return ['sent'=>0,'failed'=>0,'blocked'=>'Campaign processor already running.'];
+    try {
+        $settings=getSiteSettings($pdo);
+        if((string)($settings['campaign_live_sending_enabled']??'0')!=='1') return ['sent'=>0,'failed'=>0,'blocked'=>'Campaign live sending is disabled.'];
+        $stmt=$pdo->prepare("SELECT * FROM email_campaigns WHERE id=:id AND status IN ('scheduled','sending') AND live_send_approved=1 LIMIT 1"); $stmt->execute([':id'=>$campaignId]); $campaign=$stmt->fetch();
+        if(!$campaign)return ['sent'=>0,'failed'=>0,'blocked'=>'Campaign is not approved for sending.'];
+        $now = emailCampaignLocalNow();
+        if (!empty($campaign['scheduled_at']) && new DateTimeImmutable((string)$campaign['scheduled_at'], new DateTimeZone('Europe/London')) > $now) {
+            return ['sent'=>0,'failed'=>0,'blocked'=>'The scheduled time has not arrived.'];
         }
-        if((int)($campaign['recipient_count']??0)===0){
-            emailCampaignSnapshotRecipients($pdo,$campaignId);
-            $stmt->execute([':id'=>$campaignId]);$campaign=$stmt->fetch()?:$campaign;
+        if ((string)$campaign['campaign_type'] === 'weekly_ride_notice') {
+            $state = weeklyRideNoticeState($pdo, $campaign, $now);
+            if ($state['reasons']) return ['sent'=>0,'failed'=>0,'blocked'=>implode(' ', $state['reasons'])];
         }
+        $automatedEventTypes=['event_entries_open_members','event_entries_open_non_members','event_entries_closing','weekly_ride_notice'];
+        if(in_array((string)$campaign['campaign_type'],$automatedEventTypes,true)){
+            if((string)$campaign['campaign_type']==='weekly_ride_notice'){ if((int)($campaign['recipient_count']??0)===0){$body=weeklyRideNoticeContent($pdo,emailCampaignBaseUrl($settings));$pdo->prepare('UPDATE email_campaigns SET html_template=:html,text_template=:text WHERE id=:id')->execute([':html'=>$body['html'],':text'=>$body['text'],':id'=>$campaignId]);emailCampaignSnapshotRecipients($pdo,$campaignId);$stmt->execute([':id'=>$campaignId]);$campaign=$stmt->fetch()?:$campaign;} }
+            else { $eventStmt=$pdo->prepare("SELECT status,send_reminder_emails FROM events WHERE id=:id LIMIT 1");$eventStmt->execute([':id'=>(int)$campaign['event_id']]);$event=$eventStmt->fetch()?:[];
+            if((string)($event['status']??'')!=='published'||empty($event['send_reminder_emails'])){
+                $pdo->prepare("UPDATE email_campaigns SET status='cancelled' WHERE id=:id")->execute([':id'=>$campaignId]);
+                return ['sent'=>0,'failed'=>0,'blocked'=>'Automated event reminders are disabled or the event is not published.'];
+            }
+            if((int)($campaign['recipient_count']??0)===0){
+                emailCampaignSnapshotRecipients($pdo,$campaignId);
+                $stmt->execute([':id'=>$campaignId]);$campaign=$stmt->fetch()?:$campaign;
+            }
+            }
         }
-    }
-    $limit=max(1,min(500,(int)$campaign['batch_size'])); $pdo->prepare("UPDATE email_campaigns SET status='sending',started_at=COALESCE(started_at,NOW()) WHERE id=:id")->execute([':id'=>$campaignId]);
-    $rec=$pdo->prepare("SELECT * FROM email_campaign_recipients WHERE campaign_id=:id AND status='pending' ORDER BY id LIMIT {$limit}");$rec->execute([':id'=>$campaignId]);$sent=0;$failed=0;
-    foreach($rec->fetchAll() as $recipient){
-        if(!emailCampaignRecipientStillConsented($pdo,$campaign,$recipient)){
-            $pdo->prepare("UPDATE email_campaign_recipients SET status='unsubscribed',error_message='Preference withdrawn before delivery.' WHERE id=:id")->execute([':id'=>(int)$recipient['id']]);
-            continue;
+        $limit=max(1,min(500,(int)$campaign['batch_size'])); $pdo->prepare("UPDATE email_campaigns SET status='sending',started_at=COALESCE(started_at,NOW()) WHERE id=:id")->execute([':id'=>$campaignId]);
+        $rec=$pdo->prepare("SELECT * FROM email_campaign_recipients WHERE campaign_id=:id AND status='pending' ORDER BY id LIMIT {$limit}");$rec->execute([':id'=>$campaignId]);$sent=0;$failed=0;
+        foreach($rec->fetchAll() as $recipient){
+            if(!emailCampaignRecipientStillConsented($pdo,$campaign,$recipient)){
+                $pdo->prepare("UPDATE email_campaign_recipients SET status='unsubscribed',error_message='Preference withdrawn before delivery.' WHERE id=:id")->execute([':id'=>(int)$recipient['id']]);
+                continue;
+            }
+            $claim = $pdo->prepare("UPDATE email_campaign_recipients SET status='sending',attempt_count=attempt_count+1 WHERE id=:id AND status='pending' AND attempt_count=0 AND email_log_id IS NULL AND sent_at IS NULL");
+            $claim->execute([':id'=>(int)$recipient['id']]);
+            if ($claim->rowCount() !== 1) continue;
+            // A crash after this durable claim leaves 'sending' as uncertain; never auto-retry.
+            $payload=emailCampaignRenderRecipient($campaign,$recipient,$settings); $emailSettings=getEmailSettings($pdo);
+            $beforeLogId=(int)$pdo->query('SELECT COALESCE(MAX(id),0) FROM email_log')->fetchColumn();
+            $ok=send_logged_email($pdo,(string)$recipient['email'],subject_with_prefix($emailSettings,$payload['subject']),wrap_user_email_html($settings,$emailSettings,$payload['html'],$payload['after_footer_html']),wrap_user_email_text($settings,$emailSettings,$payload['text'],$payload['after_footer_text']),['kind'=>'campaign','campaign_id'=>$campaignId,'campaign_recipient_id'=>(int)$recipient['id']]);
+            $logStmt=$pdo->prepare("SELECT id FROM email_log WHERE id>:after_id AND CASE WHEN JSON_VALID(meta_json) THEN JSON_UNQUOTE(JSON_EXTRACT(meta_json,'$.campaign_recipient_id'))=:recipient_id ELSE 0 END ORDER BY id DESC LIMIT 1");
+            $logStmt->execute([':after_id'=>$beforeLogId,':recipient_id'=>(int)$recipient['id']]);$logId=(int)($logStmt->fetchColumn()?:0);
+            $status=$ok?'sent':'failed'; $ok?$sent++:$failed++;
+            $up=$pdo->prepare('UPDATE email_campaign_recipients SET status=:status,email_log_id=:log,sent_at=IF(:sent=1,NOW(),sent_at),error_message=IF(:sent=1,NULL,\'Delivery failed; see email log.\') WHERE id=:id');
+            $up->execute([':status'=>$status,':log'=>$logId?:null,':sent'=>$ok?1:0,':id'=>(int)$recipient['id']]);
         }
-        $payload=emailCampaignRenderRecipient($campaign,$recipient,$settings); $emailSettings=getEmailSettings($pdo);
-        $beforeLogId=(int)$pdo->query('SELECT COALESCE(MAX(id),0) FROM email_log')->fetchColumn();
-        $ok=send_logged_email($pdo,(string)$recipient['email'],subject_with_prefix($emailSettings,$payload['subject']),wrap_user_email_html($settings,$emailSettings,$payload['html'],$payload['after_footer_html']),wrap_user_email_text($settings,$emailSettings,$payload['text'],$payload['after_footer_text']),['kind'=>'campaign','campaign_id'=>$campaignId,'campaign_recipient_id'=>(int)$recipient['id']]);
-        $logStmt=$pdo->prepare('SELECT id FROM email_log WHERE id>:after_id AND meta_json LIKE :marker ORDER BY id DESC LIMIT 1');
-        $logStmt->execute([':after_id'=>$beforeLogId,':marker'=>'%"campaign_recipient_id":'.(int)$recipient['id'].'%']);$logId=(int)($logStmt->fetchColumn()?:0);
-        $status=$ok?'sent':'failed'; $ok?$sent++:$failed++;
-        $up=$pdo->prepare('UPDATE email_campaign_recipients SET status=:status,attempt_count=attempt_count+1,email_log_id=:log,sent_at=IF(:sent=1,NOW(),sent_at),error_message=IF(:sent=1,NULL,\'Delivery failed; see email log.\') WHERE id=:id');
-        $up->execute([':status'=>$status,':log'=>$logId?:null,':sent'=>$ok?1:0,':id'=>(int)$recipient['id']]);
-    }
-    $counts=$pdo->prepare("SELECT SUM(status='sent') sent,SUM(status='failed') failed,SUM(status='pending') pending FROM email_campaign_recipients WHERE campaign_id=:id");$counts->execute([':id'=>$campaignId]);$c=$counts->fetch();$done=(int)($c['pending']??0)===0;
-    $pdo->prepare('UPDATE email_campaigns SET sent_count=:sent,failed_count=:failed,status=:status,completed_at=IF(:done=1,NOW(),NULL) WHERE id=:id')->execute([':sent'=>(int)($c['sent']??0),':failed'=>(int)($c['failed']??0),':status'=>$done?'sent':'sending',':done'=>$done?1:0,':id'=>$campaignId]);
-    return ['sent'=>$sent,'failed'=>$failed,'blocked'=>''];
+        $counts=$pdo->prepare("SELECT SUM(status='sent') sent,SUM(status='failed') failed,SUM(status='pending') pending,SUM(status='sending') uncertain FROM email_campaign_recipients WHERE campaign_id=:id");$counts->execute([':id'=>$campaignId]);$c=$counts->fetch();$done=(int)($c['pending']??0)===0 && (int)($c['uncertain']??0)===0;
+        $pdo->prepare('UPDATE email_campaigns SET sent_count=:sent,failed_count=:failed,status=:status,completed_at=IF(:done=1,NOW(),NULL) WHERE id=:id')->execute([':sent'=>(int)($c['sent']??0),':failed'=>(int)($c['failed']??0),':status'=>((string)$campaign['campaign_type']==='weekly_ride_notice' && (int)($c['failed']??0)>0) ? 'failed' : ($done?'sent':'sending'),':done'=>$done?1:0,':id'=>$campaignId]);
+        return ['sent'=>$sent,'failed'=>$failed,'blocked'=>''];
+    } finally { emailCampaignUnlock($pdo, $lock); }
 }
 
 function processDueEmailCampaigns(PDO $pdo): array
 {
     ensureEmailCampaignTables($pdo); ensureWeeklyRideNoticeCampaign($pdo); $now=emailCampaignLocalNow()->format('Y-m-d H:i:s');
-    $stmt=$pdo->prepare("SELECT id FROM email_campaigns WHERE status IN ('scheduled','sending') AND live_send_approved=1 AND (scheduled_at IS NULL OR scheduled_at<=:now) ORDER BY id LIMIT 20");$stmt->execute([':now'=>$now]);
+    $stmt=$pdo->prepare("SELECT id FROM email_campaigns WHERE status IN ('scheduled','sending') AND live_send_approved=1 AND (scheduled_at IS NULL OR scheduled_at<=:now) AND (campaign_type<>'weekly_ride_notice' OR scheduled_at>=:today) ORDER BY id LIMIT 20");$stmt->execute([':now'=>$now,':today'=>emailCampaignLocalNow()->format('Y-m-d').' 00:00:00']);
     $out=[];foreach($stmt->fetchAll(PDO::FETCH_COLUMN) as $id)$out[(int)$id]=processEmailCampaignBatch($pdo,(int)$id);return $out;
 }

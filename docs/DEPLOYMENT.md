@@ -542,3 +542,18 @@ and permissions remain. If the destination intentionally renamed/deleted this it
 already, review its Menu configuration rather than overriding that choice blindly.
 Verify the standalone link, complementary transaction lists and unchanged account
 balances. Opening-debit checkout remains deferred; this is display/menu work only.
+
+
+## Weekly Ride Notice recovery — 11 December 2026
+
+See [WEEKLY_RIDE_NOTICE.md](WEEKLY_RIDE_NOTICE.md) for the full deployment and
+single-occurrence recovery checklist. No SQL/schema migration is required.
+After normal destination backups, deploy the pushed development commit with
+`git pull --ff-only`; verify served readability for email_campaigns.php,
+admin/campaigns.php and views/admin_weekly_ride_notice_status.php (normally 664).
+Back up/recheck the future 14 December 2026 09:30 Europe/London occurrence by
+type/time, not just ID #7, then use the Admin recovery action only if no previous
+recipient/delivery activity exists. Confirm Scheduled/approved, active template
+and enabled global automatic sending without changing those settings. Do not
+run a sending worker or send early as verification. Do not combine this with
+historical cleanup or remove onboarding Email history.
