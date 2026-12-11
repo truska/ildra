@@ -160,3 +160,15 @@ does not connect Amazon feedback; unconfigured installations continue to show
 acceptance without claiming confirmed delivery. Validation used offline signature
 fixtures, temporary tables, a loopback SMTP fixture and synthetic browser panels.
 No real email was sent by those checks.
+
+## Private CC/BCC precedence — 11 December 2026
+
+Private outbound SMTP configuration overrides Admin CC/BCC defaults only when
+`cc_default` or `bcc_default` explicitly exists, independently for each key.
+An explicitly empty value still clears the corresponding default; an absent
+key preserves the Admin value. Testing redirects continue to remove all original
+CC/BCC recipients, including additional per-message CC addresses.
+`php scripts/test_email_delivery.php` exercises the actual settings resolver
+with offline Admin/private fixtures for absent, addressed, empty and mixed keys,
+then verifies redirect clearing through both transports. No real emails or
+private configuration changes are needed for these checks.

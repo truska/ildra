@@ -18,14 +18,21 @@ namespace DeliveryFixture {
     }
     final class OfflinePDO extends PDO {
         public function __construct() {}
+        public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): \PDOStatement|false { return new OfflineStatement(); }
         public function prepare(string $query, array $options = []): \PDOStatement|false { return new OfflineStatement(); }
     }
     final class OfflineStatement extends \PDOStatement {
+        public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array {
+            $rows = [];
+            foreach (State::$settings as $key => $value) $rows[] = ['setting_key' => $key, 'setting_value' => $value];
+            return $rows;
+        }
         public function execute(?array $params = null): bool { State::$saved[$params[':k']] = $params[':v']; return true; }
     }
     function email_environment_config(): array { return State::$private; }
     function getEmailSettings(?PDO $pdo): array { return State::$settings; }
     function ensureEmailTables(PDO $pdo): void {}
+    function legacyEmailCsvSettings(): array { return []; }
     function logEmail(PDO $pdo, array $row): int { State::$log = $row; return 1; }
     function updateEmailLog(PDO $pdo, int $id, array $row): void { State::$log = array_replace(State::$log, $row); }
     function emailDeliveryRecordTransport(PDO $pdo,int $id,array $receipt,int $duration): void {}
@@ -54,6 +61,10 @@ namespace DeliveryFixture {
         $end = strpos($source, "\nfunction ", $start + 1);
         eval('namespace DeliveryFixture; use \\PDO; use \\RuntimeException; use \\Throwable; ' . substr($source, $start, $end - $start));
     }
+    // Exercise the actual resolver with an in-memory settings query and private config.
+    $start = strpos($source, 'function getEmailSettings(');
+    $end = strpos($source, "\nfunction ", $start + 1);
+    eval('namespace DeliveryFixture; use \\PDO; ' . str_replace('function getEmailSettings(', 'function resolvedEmailSettings(', substr($source, $start, $end - $start)));
     $base = array_replace(defaultEmailSettings(), [
         'email_enabled' => '1', 'email_smtp_host' => 'truska.invalid',
         'email_smtp_username' => 'truska-user', 'email_smtp_password' => 'fixture-truska-secret',
@@ -70,6 +81,25 @@ namespace DeliveryFixture {
         State::$sent = []; State::$log = [];
         return send_logged_email($pdo, 'recipient@example.test', 'Fixture', '<p>Fixture</p>', 'Fixture', $meta, [['filename' => 'fixture.txt', 'content' => 'fixture']], ['additional@example.test']);
     };
+    foreach ([
+        [[], 'cc@example.test', 'bcc@example.test'],
+        [['cc_default'=>'private-cc@example.test','bcc_default'=>'private-bcc@example.test'], 'private-cc@example.test', 'private-bcc@example.test'],
+        [['cc_default'=>'','bcc_default'=>''], '', ''],
+        [['cc_default'=>''], '', 'bcc@example.test'],
+        [['bcc_default'=>''], 'cc@example.test', ''],
+    ] as [$overrides, $expectedCc, $expectedBcc]) {
+        State::$settings = $base;
+        State::$private = ['outbound'=>array_replace(['host'=>'smtp.example.test','from_name'=>'Fixture'], $overrides), 'ses'=>['username'=>'ses-user','password'=>'fixture-ses-secret']];
+        $resolved = resolvedEmailSettings($pdo);
+        check($resolved['email_cc_default'] === $expectedCc && $resolved['email_bcc_default'] === $expectedBcc, 'Private CC/BCC precedence incorrect');
+        State::$settings = array_replace($resolved, ['email_test_redirect_enabled'=>'1','email_test_redirect_to'=>'redirect@example.test']);
+        foreach (['truska','ses'] as $system) {
+            check($send(['type'=>'test','delivery_system'=>$system]), 'Resolved redirect send failed');
+            check(State::$sent[0][3] === 'redirect@example.test' && State::$sent[0][4] === [] && State::$sent[0][5] === [], 'Resolved settings redirect leaked original CC/BCC');
+        }
+    }
+    State::$settings = $base;
+    State::$private = ['ses'=>['username'=>'ses-user','password'=>'fixture-ses-secret']];
     check($send(['kind' => 'password_reset']), 'Legacy send failed');
     check(State::$sent[0][0]['email_smtp_host'] === 'truska.invalid', 'Legacy transport changed');
     check(State::$log['provider'] === 'smtp', 'Legacy provider changed');

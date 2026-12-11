@@ -329,8 +329,13 @@ function getEmailSettings(?PDO $pdo): array
         // Reply-to is a public, site-managed contact address. Keep it separate
         // from private SMTP transport credentials and the no-reply From address.
         $settings['email_return_path'] = '';
-        $settings['email_cc_default'] = (string)($privateOutbound['cc_default'] ?? '');
-        $settings['email_bcc_default'] = (string)($privateOutbound['bcc_default'] ?? '');
+        // Missing private keys retain Admin defaults; explicit empty values clear them.
+        if (array_key_exists('cc_default', $privateOutbound)) {
+            $settings['email_cc_default'] = (string)$privateOutbound['cc_default'];
+        }
+        if (array_key_exists('bcc_default', $privateOutbound)) {
+            $settings['email_bcc_default'] = (string)$privateOutbound['bcc_default'];
+        }
         $settings['email_smtp_host'] = trim((string)($privateOutbound['host'] ?? ''));
         $settings['email_smtp_port'] = (string)((int)($privateOutbound['port'] ?? 587));
         $settings['email_smtp_secure'] = strtolower(trim((string)($privateOutbound['secure'] ?? 'tls')));
