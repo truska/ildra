@@ -55,6 +55,7 @@ if (($_SERVER['REQUEST_METHOD']??'GET')==='POST') {
                 $redirect=migrationRequiredRedirect($pdo);
                 $recipients=migrationPreviewRecipients($pdo,(string)($_POST['recipient_mode']??'selected'),(array)($_POST['user_ids']??[]),!empty($_POST['allow_resend']),max(0,min(90,(int)($_POST['minimum_days']??0))));
                 $_SESSION['migration_campaign_preview']=['revision'=>(int)$campaign['revision'],'actor_id'=>(int)$currentUser['id'],'recipients'=>$recipients,'redirect'=>$redirect,'time'=>time(),'token'=>bin2hex(random_bytes(24))];
+                header('Location: migration_campaign.php?view=review',true,303);exit;
             }
         } elseif ($action==='send') {
             $preview=$_SESSION['migration_campaign_preview']??[];unset($_SESSION['migration_campaign_preview']);
@@ -82,7 +83,8 @@ if (($_SERVER['REQUEST_METHOD']??'GET')==='POST') {
     }
 }
 $preview=$_SESSION['migration_campaign_preview']??null;
-if ($preview && (!isset($preview['recipients']) || time()-(int)$preview['time']>900 || (int)$preview['revision']!==(int)$campaign['revision'])) $preview=null;
+if ($preview && ((int)($preview['actor_id']??0)!==(int)$currentUser['id'] || !isset($preview['recipients']) || time()-(int)$preview['time']>900 || (int)$preview['revision']!==(int)$campaign['revision'])) $preview=null;
+$reviewScreen=($_GET['view']??'')==='review';
 $values=$errors && ($_POST['action']??'')==='save'?$_POST:$campaign;
 $resetSelectedUid=(int)($_SESSION['migration_reset_selected_user_id']??0);unset($_SESSION['migration_reset_selected_user_id']);
 $recipientRows=migrationRecipients($pdo);$redirectTo='';$redirectError='';
@@ -90,8 +92,9 @@ try{$redirectTo=migrationRequiredRedirect($pdo);}catch(RuntimeException $e){$red
 $report=$_SESSION['migration_send_report']??[];unset($_SESSION['migration_send_report']);
 $history=$pdo->query('SELECT email,user_id,delivery_status,sent_at,expires_at,used_at,revoked_at FROM migration_invitations ORDER BY id DESC LIMIT 100');
 admin_layout_start('Account migration','email_campaigns');
-render_campaign_navigation('migration',$currentRole);
+render_campaign_navigation('migration',$currentRole,$reviewScreen?['migration_campaign.php','Back to recipient selection']:null);
 ?>
+<?php if (!$reviewScreen): ?>
 <div class="card-soft p-4 mb-4"><h1 class="h4">Account migration campaign</h1><p>Choose the accounts to invite below, then review the recipients and send the batch. Each email has a personal link for its intended account.</p><p>Password &amp; user settings → Account dashboard.</p><p class="small text-muted">Ordinary users open their personal link and choose Continue to set a password. Protected accounts sign in normally first. Preparing or sending an invitation does not change the password, role, protection or authenticator. Progress becomes mandatory after Continue is selected.</p>
 <form method="post" novalidate><?= csrf_input() ?><input type="hidden" name="action" value="save"><div class="row">
 <?php migrationField('subject','Email subject',$values,$errors); ?>
@@ -122,13 +125,21 @@ render_campaign_navigation('migration',$currentRole);
     <?= csrf_input() ?><input type="hidden" name="action" value="reset_onboarding"><input type="hidden" name="user_id" value="<?= (int)$resetRow['id'] ?>"><input type="hidden" name="person_id" value="<?= (int)$resetRow['person_id'] ?>">
 </form>
 <?php endforeach; ?>
+</div>
+<?php endif; ?>
+<?php if ($reviewScreen): ?>
+<div class="card-soft p-4 mb-4"><h1 class="h4">Review and send invitations</h1>
+<?php if (!$preview): ?><div class="alert alert-warning">This preview has expired or the campaign has changed. Return to recipient selection and preview your batch again.</div><?php endif; ?>
 <?php if($preview): $example=migrationRecipient($pdo,(int)$preview['recipients'][0]['id']);$payload=$preview['recipients'][0]['operation']==='Resend'?migrationReminderEmail($pdo,migrationLatestInvitation($pdo,(int)$example['id'])):migrationEmailPayload($campaign,$example,$migrationEnvironment['origin'].'/migrate.php?preview=1'); ?>
 <?php $payload['html']=preg_replace('/([?&]invite=)[a-f0-9]{64}/','$1preview',$payload['html']); ?>
-<hr><h3 class="h6">Review <?= count($preview['recipients']) ?> invitations</h3><p>Delivery address for all: <strong><?= h($preview['redirect']!==''?$preview['redirect']:'each intended recipient') ?></strong></p>
+<h2 class="h5">Review <?= count($preview['recipients']) ?> invitations</h2><p>Delivery address for all: <strong><?= h($preview['redirect']!==''?$preview['redirect']:'each intended recipient') ?></strong></p>
 <table class="table"><thead><tr><th>Intended recipient</th><th>Action</th></tr></thead><tbody><?php foreach($preview['recipients'] as $recipient): ?><tr><td><?= h($recipient['email']) ?></td><td><?= h($recipient['operation']) ?></td></tr><?php endforeach; ?></tbody></table>
 <h3 class="h6"><?= h($payload['subject']) ?></h3><p class="small text-muted">Example for <?= h($example['email']) ?>. Preview button is inactive. Each sent email will contain its recipient's unique personal link.</p><iframe title="Migration email preview" sandbox="" style="width:100%;min-height:320px;border:1px solid #ddd" srcdoc="<?= h($payload['html']) ?>"></iframe>
 <form method="post" class="mt-3"><?= csrf_input() ?><input type="hidden" name="action" value="send"><input type="hidden" name="preview_token" value="<?= h($preview['token']) ?>"><button class="btn btn-success">Send <?= count($preview['recipients']) ?> reviewed invitations to <?= h($preview['redirect']!==''?$preview['redirect']:'each intended recipient') ?></button></form>
 <?php endif; ?></div>
+<?php endif; ?>
 <?php if($report): ?><div class="card-soft p-4 mb-4"><h2 class="h5">Batch results</h2><table class="table"><thead><tr><th>Intended recipient</th><th>Result</th></tr></thead><tbody><?php foreach($report as $row): ?><tr><td><?= h($row['email']) ?></td><td><?= h($row['result']) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+<?php if (!$reviewScreen): ?>
 <div class="card-soft p-4"><h2 class="h5">Invitation history</h2><table class="table"><thead><tr><th>Intended recipient</th><th>Delivery</th><th>Last sent</th><th>Expires</th><th>Link state</th></tr></thead><tbody><?php foreach($history as $row): ?><tr><td><?= h($row['email']) ?></td><td><?= h($row['delivery_status']) ?></td><td><?= h(admin_display_datetime($row['sent_at'])) ?></td><td><?= h(admin_display_datetime($row['expires_at'])) ?></td><td><?= $row['used_at']?'Used':($row['revoked_at']?'Revoked':(auth_is_expired($row['expires_at'])?'Expired':'Available until expiry')) ?></td></tr><?php endforeach; ?></tbody></table></div>
+<?php endif; ?>
 <?php render_tinymce_bootstrap(); ?><script>if(window.tinymce)tinymce.init(window.ildraTinyMceConfig({selector:'#migration_body_html'}));</script><?php admin_layout_end(); ?>

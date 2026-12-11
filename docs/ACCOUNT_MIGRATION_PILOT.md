@@ -666,3 +666,16 @@ until the cleanup removes or releases them; expiry alone does not release them.
 The red confirmation button is the sole confirmation step; no checkbox is
 required. Only its CSRF-protected POST performs the archive; opening the link
 remains read-only. Invitation, ownership and copy-revision checks still apply.
+
+## Dedicated batch review screen — 11 December 2026
+
+Preview recipients and saved campaign now redirects to
+`admin/migration_campaign.php?view=review`. This screen shows only the reviewed
+recipients, delivery destination, example email and explicit Send button, with
+Back to recipient selection above the panel. The draft editor, recipient picker
+and invitation history remain on the main campaign page. Reminder previews use
+the same separate screen. Opening or refreshing the review sends nothing.
+Existing actor, token, revision, 15-minute expiry and delivery checks remain;
+expired/changed previews show recovery instructions instead of the sending form.
+The onboarding reminder regression covers standalone review and expired states
+with temporary tables and simulated delivery.

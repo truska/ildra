@@ -712,7 +712,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
 
         .btn-enter {
             min-width: 180px;
-            box-shadow: 0 10px 30px rgba(20, 97, 24, 0.22);
+            min-height: 58px;
+            padding: 0.85rem 1.5rem;
+            font-size: clamp(1.1rem, 1.5vw, 1.25rem);
+            font-weight: 700;
+            box-shadow: 0 10px 30px rgba(20, 97, 24, 0.28);
         }
 
         .btn-secondary-quiet {
