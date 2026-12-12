@@ -553,8 +553,10 @@ in temporary tables only; no real settings, emails or accounts are changed.
 
 Admin → Archives appends People and Horses after Venues. Existing
 `is_archived` flags supply the lists. Archived People are excluded from the main
-People listing and managed through Archives → People. The Horses listing retains
-its existing status filters. No data/schema migration is required.
+People listing and managed through Archives → People. Archived Horses are excluded
+from the main Horses listing and managed through Archives → Horses. The main
+Horses columns are Horse, Logbook number, Logbook status, Logbook year, Owner
+(user), Year of birth, Breed, Colour and Actions; no record Status column is shown. No data/schema migration is required.
 Admin, Superadmin and Developer can restore or permanently delete archived
 records. Manager retains existing operational editors but has no archive-purge
 access. Restore requires an active managing login. Purge requires typing exactly
