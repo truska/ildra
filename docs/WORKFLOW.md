@@ -1508,3 +1508,15 @@ and in-memory menu fixtures: grouping, malformed/null JSON, large imports/limit
 ordering, unchanged ledger/balances, standalone view and idempotent menu placement.
 `php scripts/tests/admin_menu_dividers.php` verifies existing role/divider behaviour.
 No real imports, allocations or emails are performed by the tests.
+
+
+## Temporary dashboard registration totals — 12 December 2026
+
+Below the 2027 member/logbook cards, four cards show Users Registered,
+Onboarded, New Joins and Still to Onboard. All exclude archived users.
+Registered is completed onboarding plus users without a migration enrolment;
+Onboarded requires completed_at; New Joins means no migration enrolment;
+Still to Onboard means an unfinished, non-declined enrolment. Cancelled or
+expired invitations remain unfinished. This temporary distinction relies on
+the confirmed live rollout state: all imported accounts have been invited.
+Uninvited imports in another environment would be counted as new joins.

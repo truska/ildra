@@ -106,6 +106,29 @@ if ($pdo) {
     }
 }
 
+$registrationSummary = ['registered' => null, 'onboarded' => null, 'new_joins' => null, 'pending' => null];
+if ($pdo) {
+    try {
+        // All imported live accounts have been invited: absence of an enrolment
+        // identifies a new join for this temporary rollout summary.
+        $summary = $pdo->query("
+            SELECT
+                COUNT(CASE WHEN e.user_id IS NULL OR e.completed_at IS NOT NULL THEN 1 END) AS registered,
+                COUNT(CASE WHEN e.completed_at IS NOT NULL THEN 1 END) AS onboarded,
+                COUNT(CASE WHEN e.user_id IS NULL THEN 1 END) AS new_joins,
+                COUNT(CASE WHEN e.user_id IS NOT NULL AND e.completed_at IS NULL AND e.current_step <> 'declined' THEN 1 END) AS pending
+            FROM users u
+            LEFT JOIN migration_enrolments e ON e.user_id = u.id
+            WHERE u.is_archived = 0
+        ")->fetch(PDO::FETCH_ASSOC);
+        foreach ($registrationSummary as $key => $_) {
+            $registrationSummary[$key] = (int)$summary[$key];
+        }
+    } catch (PDOException $e) {
+        $alerts[] = ['type' => 'warning', 'message' => 'Onboarding totals could not be loaded.'];
+    }
+}
+
 admin_layout_start('Dashboard', 'dashboard');
 ?>
 <style>
@@ -230,6 +253,30 @@ admin_layout_start('Dashboard', 'dashboard');
                     <div class="dash-stat-value"><?php echo $card['value'] === null ? '—' : h((string)$card['value']); ?></div>
                     <div class="dash-stat-label"><?php echo h($card['label']); ?></div>
                     <div class="small text-muted"><?php echo h($card['detail']); ?></div>
+                </div>
+            </div>
+        </div>
+    <?php endforeach; ?>
+</div>
+<?php // Temporary registration/onboarding summary. ?>
+<div class="row g-3 justify-content-start mb-4">
+    <?php
+    $onboardingCards = [
+        ['label' => 'Users Registered', 'value' => $registrationSummary['registered'] ?? null, 'icon' => 'fa-users', 'color' => '#298568'],
+        ['label' => 'Onboarded', 'value' => $registrationSummary['onboarded'] ?? null, 'icon' => 'fa-user-check', 'color' => '#507aa5'],
+        ['label' => 'New Joins', 'value' => $registrationSummary['new_joins'] ?? null, 'icon' => 'fa-user-plus', 'color' => '#a4772d'],
+        ['label' => 'Still to Onboard', 'value' => $registrationSummary['pending'] ?? null, 'icon' => 'fa-user-clock', 'color' => '#87619c'],
+    ];
+    foreach ($onboardingCards as $card):
+    ?>
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="dash-stat-card">
+                <div class="dash-stat-icon" style="background: <?php echo h($card['color']); ?>;">
+                    <i class="fa-solid <?php echo h($card['icon']); ?>" aria-hidden="true"></i>
+                </div>
+                <div class="dash-stat-body">
+                    <div class="dash-stat-value"><?php echo $card['value'] === null ? '—' : h((string)$card['value']); ?></div>
+                    <div class="dash-stat-label"><?php echo h($card['label']); ?></div>
                 </div>
             </div>
         </div>
