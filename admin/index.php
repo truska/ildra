@@ -89,6 +89,23 @@ if ($pdo && $nextRide) {
     ];
 }
 
+// Annual totals use the purchased season, independent of today's coverage dates.
+$summaryYear = 2027;
+$annualMembers = null;
+$annualLogbooks = null;
+if ($pdo) {
+    try {
+        $stmt = $pdo->prepare('SELECT COUNT(DISTINCT member_id) FROM membership_purchases WHERE membership_year = :year');
+        $stmt->execute([':year' => $summaryYear]);
+        $annualMembers = (int)$stmt->fetchColumn();
+        $stmt = $pdo->prepare('SELECT COUNT(DISTINCT horse_id) FROM horse_logbook_purchases WHERE valid_year = :year AND horse_id <> 1');
+        $stmt->execute([':year' => $summaryYear]);
+        $annualLogbooks = (int)$stmt->fetchColumn();
+    } catch (PDOException $e) {
+        $alerts[] = ['type' => 'warning', 'message' => 'Annual membership and logbook totals could not be fully loaded.'];
+    }
+}
+
 admin_layout_start('Dashboard', 'dashboard');
 ?>
 <style>
@@ -196,6 +213,28 @@ admin_layout_start('Dashboard', 'dashboard');
         </div>
     </div>
 <?php endif; ?>
+<div class="row g-3 justify-content-start mb-4">
+    <?php
+    $annualCards = [
+        ['label' => 'Members', 'value' => $annualMembers, 'detail' => 'Total ' . $summaryYear . ' members · all types', 'icon' => 'fa-users', 'color' => '#298568'],
+        ['label' => 'Horse Logbooks', 'value' => $annualLogbooks, 'detail' => 'Total ' . $summaryYear . ' logbooks bought', 'icon' => 'fa-horse', 'color' => '#507aa5'],
+    ];
+    foreach ($annualCards as $card):
+    ?>
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="dash-stat-card">
+                <div class="dash-stat-icon" style="background: <?php echo h($card['color']); ?>;">
+                    <i class="fa-solid <?php echo h($card['icon']); ?>" aria-hidden="true"></i>
+                </div>
+                <div class="dash-stat-body">
+                    <div class="dash-stat-value"><?php echo $card['value'] === null ? '—' : h((string)$card['value']); ?></div>
+                    <div class="dash-stat-label"><?php echo h($card['label']); ?></div>
+                    <div class="small text-muted"><?php echo h($card['detail']); ?></div>
+                </div>
+            </div>
+        </div>
+    <?php endforeach; ?>
+</div>
 <div class="row g-3 mb-3">
     <div class="col-md-3">
         <div class="card-soft p-3">
