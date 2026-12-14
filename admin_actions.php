@@ -59,21 +59,23 @@ function ensureAdminAuditLogTable(?PDO $pdo): void
     ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
 }
 
-function adminAuditLog(?PDO $pdo, string $actionKey, ?array $actor = null, string $targetType = '', string|int $targetId = '', array $detail = []): void
+/** Required writes throw on failure; callers prepare the table before starting their transaction. */
+function adminAuditLog(?PDO $pdo, string $actionKey, ?array $actor = null, string $targetType = '', string|int $targetId = '', array $detail = [], bool $required = false): void
 {
-    if (!$pdo) return;
+    if (!$pdo) { if ($required) throw new RuntimeException('Audit storage unavailable.'); return; }
     try {
-        ensureAdminAuditLogTable($pdo);
+        if (!$required || !$pdo->inTransaction()) ensureAdminAuditLogTable($pdo);
         $stmt = $pdo->prepare('INSERT INTO admin_audit_log (actor_user_id, action_key, target_type, target_id, detail_json, ip_address) VALUES (:actor, :action, :target_type, :target_id, :detail, :ip)');
         $stmt->execute([
             ':actor' => !empty($actor['id']) ? (int)$actor['id'] : null,
             ':action' => substr($actionKey, 0, 100),
             ':target_type' => substr($targetType, 0, 64),
             ':target_id' => substr((string)$targetId, 0, 100),
-            ':detail' => $detail ? json_encode($detail, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null,
+            ':detail' => $detail ? json_encode($detail, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | ($required ? JSON_THROW_ON_ERROR : 0)) : null,
             ':ip' => substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 64) ?: null,
         ]);
     } catch (Throwable $e) {
+        if ($required) throw $e;
         error_log('Admin audit log failure: ' . $e->getMessage());
     }
 }

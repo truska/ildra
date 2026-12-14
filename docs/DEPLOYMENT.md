@@ -592,3 +592,14 @@ not a worker; it neither sends email nor changes the run. Keep existing
 needs-review/paused state and delivery evidence unchanged during verification.
 Do not run cron/email_campaigns.php as a smoke test or automatically reset the
 failed run. Served new scripts normally use mode 664 and retain the CLI guard.
+
+
+## Email Delivery Issues — 14 December 2026
+
+See [EMAIL_DELIVERY_ISSUES.md](EMAIL_DELIVERY_ISSUES.md) for evidence checks,
+manual confirmation/audit boundaries and deployment. No new schema is required.
+After backups, pull reviewed Dev source with `git pull --ff-only`; deploy the
+page/helper/view and shared admin menu/audit changes together. New served PHP
+files use mode 664. Inspect only; do not confirm real preference changes or run
+a sender/bounce processor as a smoke test. SES feedback must be verified for the
+destination separately; missing delivery confirmation is never failure evidence.

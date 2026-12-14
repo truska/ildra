@@ -19,6 +19,7 @@ Current session handover: [private security review notes](../../private/handover
 - Authentication throttling: see the [deployment instructions](DEPLOYMENT.md#persistent-authentication-and-email-request-throttling-12-november-2026); thresholds are in `auth_throttle.php`.
 - [EMAIL_DELIVERY.md](EMAIL_DELIVERY.md): Truska and Amazon SES settings, routing by email type, private credentials and verification.
 - [Weekly Ride Notice](WEEKLY_RIDE_NOTICE.md): automatic scheduling, Admin status, safe future-occurrence recovery and deployment checks.
+- [Email Delivery Issues](EMAIL_DELIVERY_ISSUES.md): recorded-failure review, manual audited preference cleanup, feedback checks and deployment.
 - [Email delivery status](EMAIL_DELIVERY_STATUS.md): accepted/delivered/bounce reporting, signed SES feedback and the separate AWS/SNS setup.
 - [Onboarding wording editor](ONBOARDING_WORDING.md): tabbed admin HTML messages for the account setup screens.
 - [Amazon SES enhancements](amazon-enhancements.md): deferred email improvements and future requests, including direct website links instead of Amazon tracking redirects.
