@@ -506,7 +506,6 @@ if ($event && $printMode) {
                     <option value="surname" <?php echo $printNameOrder === 'surname' ? 'selected' : ''; ?>>Surname first</option>
                     <option value="first" <?php echo $printNameOrder === 'first' ? 'selected' : ''; ?>>First name first</option>
                 </select>
-                <button type="submit">Apply</button>
             </form>
             <?php endif; ?>
             <button type="button" onclick="window.print()">Print</button>
@@ -536,12 +535,12 @@ if ($event && $printMode) {
                 <?php else: ?>
                 <tr>
                     <th style="width:4%;">#</th>
-                    <th style="width:15%;"><?php echo $printNameOrder === 'first' ? 'First name' : 'Surname'; ?></th>
-                    <th style="width:15%;"><?php echo $printNameOrder === 'first' ? 'Surname' : 'First name'; ?></th>
+                    <th style="width:14%;"><?php echo $printNameOrder === 'first' ? 'First name' : 'Surname'; ?></th>
+                    <th style="width:14%;"><?php echo $printNameOrder === 'first' ? 'Surname' : 'First name'; ?></th>
                     <th style="width:18%;">Horse Name</th>
                     <th style="width:17%;">Class</th>
                     <th style="width:8%;">Rosette</th>
-                    <th style="width:7%;" title="Arrived">ARR</th>
+                    <th style="width:9%;" title="Arrived">Arrive</th>
                     <th style="width:8%;">Out</th>
                     <th style="width:8%;">In</th>
                 </tr>
