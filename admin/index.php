@@ -106,6 +106,16 @@ if ($pdo) {
     }
 }
 
+// Count account signups using the preference shown in Login Details and Users.
+$emailNotificationSignups = null;
+if ($pdo) {
+    try {
+        $emailNotificationSignups = (int)$pdo->query('SELECT COUNT(*) FROM users WHERE is_archived = 0 AND ride_notice_opt_in = 1')->fetchColumn();
+    } catch (PDOException $e) {
+        $alerts[] = ['type' => 'warning', 'message' => 'Email notification signup total could not be loaded.'];
+    }
+}
+
 $registrationSummary = ['registered' => null, 'onboarded' => null, 'new_joins' => null, 'pending' => null];
 if ($pdo) {
     try {
@@ -241,6 +251,7 @@ admin_layout_start('Dashboard', 'dashboard');
     $annualCards = [
         ['label' => 'Members', 'value' => $annualMembers, 'detail' => 'Total ' . $summaryYear . ' members · all types', 'icon' => 'fa-users', 'color' => '#298568'],
         ['label' => 'Horse Logbooks', 'value' => $annualLogbooks, 'detail' => 'Total ' . $summaryYear . ' logbooks bought', 'icon' => 'fa-horse', 'color' => '#507aa5'],
+        ['label' => 'Email Notifications', 'value' => $emailNotificationSignups, 'detail' => 'Accounts signed up for Ride Reminders and Updates', 'icon' => 'fa-envelope', 'color' => '#a4772d'],
     ];
     foreach ($annualCards as $card):
     ?>
