@@ -129,6 +129,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $allUsers = fetchAllUsersForAdmin($pdo, $alerts);
+usort($allUsers, static function (array $a, array $b): int {
+    foreach (['last_name', 'first_name', 'email'] as $field) {
+        $comparison = strnatcasecmp(trim((string)($a[$field] ?? '')), trim((string)($b[$field] ?? '')));
+        if ($comparison !== 0) return $comparison;
+    }
+    return (int)$a['id'] <=> (int)$b['id'];
+});
 $balances = fetch_credit_balances($pdo, 500);
 $miscPaymentRequests = [];
 if ($canCreateMiscPayment && $pdo) {
@@ -370,8 +377,12 @@ admin_layout_start('Finance', 'finance');
         <form method="POST" class="row g-3">
             <input type="hidden" name="action" value="adjust_balance">
             <div class="col-12">
-                <label class="form-label">User</label>
-                <select name="user_id" class="form-select" required>
+                <div id="credit-user-search-controls" hidden>
+                    <label class="form-label" for="credit-user-search">Find user</label>
+                    <input type="search" id="credit-user-search" class="form-control mb-2" placeholder="Type a name or email address" autocomplete="off" aria-controls="credit-user" aria-describedby="credit-user-help">
+                </div>
+                <label class="form-label" for="credit-user">User</label>
+                <select name="user_id" id="credit-user" class="form-select" aria-describedby="credit-user-help" required>
                     <option value="">Select user...</option>
                     <?php foreach ($allUsers as $user): ?>
                         <?php
@@ -382,6 +393,8 @@ admin_layout_start('Finance', 'finance');
                         <option value="<?php echo $uid; ?>"><?php echo h($label); ?></option>
                     <?php endforeach; ?>
                 </select>
+                <div class="form-text" id="credit-user-help">Ordered by surname, then first name. Check the email address before saving.</div>
+                <div class="form-text" id="credit-user-results" role="status" aria-live="polite"></div>
             </div>
             <div class="col-12 col-md-4">
                 <label class="form-label">Amount</label>
@@ -605,6 +618,21 @@ admin_layout_start('Finance', 'finance');
 
 <script>
     (() => {
+        const creditUser = document.getElementById('credit-user');
+        const creditSearch = document.getElementById('credit-user-search');
+        if (creditUser && creditSearch) {
+            const users = Array.from(creditUser.options).slice(1);
+            const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+            document.getElementById('credit-user-search-controls').hidden = false;
+            creditSearch.addEventListener('input', () => {
+                const terms = normalize(creditSearch.value).trim().split(/\s+/).filter(Boolean);
+                const matches = users.filter(option => terms.every(term => normalize(option.textContent).includes(term)));
+                // A changed search always requires an explicit account selection.
+                creditUser.replaceChildren(new Option(matches.length ? 'Select user...' : 'No matching users', ''), ...matches);
+                creditUser.value = '';
+                document.getElementById('credit-user-results').textContent = `${matches.length} matching user${matches.length === 1 ? '' : 's'}.`;
+            });
+        }
         const tabs = document.querySelectorAll('[data-finance-tab]');
         const sections = document.querySelectorAll('[data-finance-section]');
         const urlParams = new URLSearchParams(window.location.search);
