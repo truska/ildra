@@ -485,7 +485,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'confi
                                         if (isset($meta['contact_email']) || isset($meta['contact_phone'])) {
                                             $chips[] = 'Contact: ' . ($meta['contact_email'] ?? '') . (empty($meta['contact_phone']) ? '' : ' · ' . $meta['contact_phone']);
                                         }
-                                        $componentsSummary = entry_components_summary($meta);
+                                        $componentsSummary = entry_components_summary($meta, true);
                                         if ($componentsSummary !== '') {
                                             $chips[] = 'Extras: ' . $componentsSummary;
                                         }

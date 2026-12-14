@@ -400,7 +400,7 @@ if ($pdo) {
                                                 $chips[] = ucfirst(str_replace('_', ' ', $k)) . ': ' . $meta[$k];
                                             }
                                         }
-                                        $componentsSummary = entry_components_summary($meta);
+                                        $componentsSummary = entry_components_summary($meta, true);
                                         if ($componentsSummary !== '') {
                                             $chips[] = 'Extras: ' . $componentsSummary;
                                         }

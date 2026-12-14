@@ -1382,7 +1382,7 @@ function render_booking_confirmation_email(array $order, array $siteSettings, ar
             $details[] = 'Member no: ' . $item['member_number'];
         }
         foreach(attendee_booking_summary_lines($meta) as $attendeeLine)$details[]=$attendeeLine;
-        $extras = entry_components_summary($meta);
+        $extras = entry_components_summary($meta, true);
         if ($extras !== '') {
             $details[] = 'Extras: ' . $extras;
         }
