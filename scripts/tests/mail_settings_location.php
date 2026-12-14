@@ -16,7 +16,7 @@ namespace MailLocationFixture {
     function header(string $header,bool $replace=true,int $response_code=0):void{throw new Redirect($header,$response_code);}
     function roleIsSuperadminOrDeveloper(string $role):bool{return in_array($role,['developer','superadmin'],true);}
     function ensureEmailTables(PDO $pdo):void{State::$loads++;}
-    function getEmailSettings(PDO $pdo):array{return array_replace(\defaultEmailSettings(),['email_from_name'=>'Fixture','email_from_email'=>'fixture@example.invalid','email_delivery_default'=>'ses']);}
+    function getEmailSettings(PDO $pdo):array{return array_replace(\defaultEmailSettings(),['email_subject_suffix'=>'Dev','email_from_name'=>'Fixture','email_from_email'=>'fixture@example.invalid','email_delivery_default'=>'ses']);}
     function emailSesSettings(array $settings):array{return array_replace($settings,['email_smtp_host'=>'smtp.example.invalid','email_smtp_username'=>'fixture','email_smtp_password'=>'fixture']);}
     function getSiteSettings(PDO $pdo):array{return ['hero_title'=>'Fixture'];}
     function saveEmailSettings(PDO $pdo,array $data,array &$alerts):bool{State::$saved=$data;return true;}
@@ -39,10 +39,11 @@ namespace MailLocationFixture {
         else check(http_response_code()===403,'Unauthorised mail submission accepted');
     }
     $currentUser=['id'=>91,'role'=>'developer'];$alerts=[];$_GET=['tab'=>'email','return'=>'email.php?page=3&filter_status=failed'];
-    $_POST=['action'=>'save_settings','settings_section'=>'email','email_enabled'=>'1','email_from_name'=>'Fixture','email_from_email'=>'fixture@example.invalid','email_delivery_default'=>'ses','email_cc_default'=>'cc@example.invalid','email_bcc_default'=>'bcc@example.invalid'];
+    $_POST=['action'=>'save_settings','settings_section'=>'email','email_enabled'=>'1','email_subject_suffix'=>'Dev','email_from_name'=>'Fixture','email_from_email'=>'fixture@example.invalid','email_delivery_default'=>'ses','email_cc_default'=>'cc@example.invalid','email_bcc_default'=>'bcc@example.invalid'];
     try{eval('namespace MailLocationFixture; '.$permissionSource);throw new RuntimeException('Save did not redirect');}catch(Redirect $e){check($e->getMessage()==='Location: settings.php?tab=email&return=email.php%3Fpage%3D3%26filter_status%3Dfailed','Save lost destination/history return');}
     check(State::$audits===[['live_email',91]],'Mail audit scope/actor changed');
     check(State::$saved['email_cc_default']==='cc@example.invalid'&&State::$saved['email_bcc_default']==='bcc@example.invalid'&&State::$saved['email_delivery_default']==='ses','Mail fields not saved');
+    check(State::$saved['email_subject_suffix']==='Dev','Controller dropped subject suffix');
     check(State::$sends===0,'Location test attempted email');
     // Old menu/bookmark URL redirects, preserving already-open POST requests.
     $legacy=file_get_contents(dirname(__DIR__,2).'/admin/email.php');$start=strpos($legacy,"if ($"."view === 'settings') {");$end=strpos($legacy,"admin_layout_start('Email'",$start);$legacy=substr($legacy,$start,$end-$start);$view='settings';

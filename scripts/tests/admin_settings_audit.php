@@ -54,10 +54,11 @@ $pdo->exec("UPDATE admin_menu_items SET parent_id=NULL WHERE menu_key='audit_log
 ensureAdminMenuTable($pdo);
 auditCheck($pdo->query("SELECT parent_id FROM admin_menu_items WHERE menu_key='audit_log'")->fetchColumn()===null,'Menu location forcibly reset');
 $alerts=[];
-$emailData=['email_enabled'=>'0','email_subject_prefix'=>'[Audit Fixture]','email_from_email'=>'fixture@example.invalid'];
+$emailData=['email_enabled'=>'0','email_subject_prefix'=>'[Audit Fixture]','email_subject_suffix'=>'Audit suffix','email_from_email'=>'fixture@example.invalid'];
 adminAuditSettingsOperation($pdo,$actor,'live_email',static fn()=>array_intersect_key(getSiteSettings($pdo),$emailData),static function () use ($pdo,$emailData,&$alerts) { return saveEmailSettings($pdo,$emailData,$alerts); });
 $row=$pdo->query('SELECT * FROM admin_audit_log ORDER BY id DESC LIMIT 1')->fetch();
 auditCheck($row['target_id']==='live_email' && isset(json_decode($row['detail_json'],true)['changes']['email_subject_prefix']),'Live email settings change missing');
+auditCheck(json_decode($row['detail_json'],true)['changes']['email_subject_suffix']['after']==='Audit suffix','Subject suffix audit missing');
 // Older audit events remain available, including actors with no surviving account.
 adminAuditLog($pdo,'users.change_role',['id'=>99999],'user',111,['new_role'=>'admin']);
 // Render the actual read-only page with fixture records and shared table filters.

@@ -44,28 +44,51 @@ no real emails were sent here.
 
 ## Reading the page
 
-The page groups recorded adverse evidence by lowercased, trimmed **actual
-envelope recipient**, not an original address in redirected-test metadata.
-Related mailing links open existing Email History records. Unmatched SES events
-remain visible, explicitly labelled as not yet linked to a mailing.
+The list shows **Name, Email address, Reason, Last failure, Failures and Related
+mailings**, plus the selection checkbox. Matching Account and Person records with
+the same name are displayed once (preferring an active Person record link).
+Genuinely different names sharing an address remain visible. A small Updates:
+On/Off/Mixed indicator reflects Ride Reminders and Updates across matching records;
+full record details are retained on the confirmation page and in audits.
+
+Only the **actual To address** is included, not CC, BCC or the original intended
+address of a redirected test. SES events must match a linked email log's To
+field. Unmatched feedback remains stored for Email History/correlation but is
+excluded here because its To/CC/BCC role cannot yet be verified. Failed/bounced
+submission logs with several envelope recipients are also excluded: their
+message-level error cannot establish which recipient failed. Recipient-specific
+SES evidence can still show a To failure for those mailings.
+
+The primary Reason dropdown derives short labels from stored diagnostics, with
+no new database column: Mailbox full, Nonexistent address, Permanent bounce /
+failure, Temporary / transient bounce, Connection failed, Invalid email format,
+Spam complaint, Message rejected, Message rendering failed and Unclear failure.
+Mailbox-full evidence takes priority over a generic transient-bounce label.
+"Details" expands the complete latest diagnostic and its source/type. Date,
+mailing-subject and broader failure-type filters are under **More filters**.
+
+The broader type classifications remain conservative:
 
 - Nonexistent: explicit SMTP 5.1.1 or SES NoEmail evidence.
 - Other permanent: other explicit 5.x enhanced status codes, Permanent SES
   bounces, rejection/complaint/rendering failures, or explicit invalid syntax.
 - Temporary: delivery delays, Transient bounces, 4.x enhanced status codes,
   mailbox-full or temporary diagnostics.
-- Unclear: insufficient/ambiguous diagnostics, including a submission failure
-  involving several envelope recipients or uncertain transport acceptance.
+- Unclear: insufficient diagnostics or uncertain transport acceptance.
 
-A bare 550 does not prove a nonexistent mailbox. Recipient feedback takes
-precedence over a submission error at the same timestamp. Multiple outcomes
-for one log/recipient count as one failed mailing attempt; unmatched feedback
-uses the provider message ID. Historical failures remain visible even if later
-mail succeeded or preferences were turned off. A delivery event alone, a pending
-message or no feedback never creates an issue.
+A bare 550 does not prove a nonexistent mailbox. Multiple outcomes for one
+log/To address count as **one failed mailing**, not several feedback reports.
+The table shows just the number; adjacent mailing-subject links identify the
+actual messages. Two failures means two distinct failed logged mailings within
+the filters, not necessarily an onboarding email and a weekly notice. Historical
+failures remain visible even if later mail succeeded or preferences were turned
+off. A delivery event alone, a pending message or no feedback never creates an
+issue. CC/BCC failures cannot increase the To address's count.
 
-Search covers address, linked record name/type/ID, reason and related mailing.
-Failure-type, inclusive UK date range and mailing-subject filters apply **before
+Search covers address, matching record names, the short reason, diagnostic and
+related mailing. Search is case-insensitive; `*` matches any intervening text,
+for example `*mailbox*full*`. Plain text remains a substring search. Reason,
+failure-type, inclusive UK date range and mailing-subject filters apply **before
 grouping**: latest reason/date and failure counts refer to matching evidence.
 Mailing options are subject strings; separate sends with identical subjects share
 that filter, with individual log links in each row. Pagination is 25 addresses.
@@ -80,7 +103,8 @@ Individual selection and select-all affect only the displayed page. The first
 POST validates the CSRF token and a session/actor-bound page selection, then
 shows the selected addresses and every affected Account/Person. The confirmation
 is session-held, actor-bound, expires after 30 minutes and is consumed after
-success. Confirmation requires an audit reason. GET/preview/cancel do not save.
+success. Pre-change selections without the To-only scope must be refreshed.
+Confirmation requires an audit reason. GET/preview/cancel do not save.
 
 Matching is by exact normalised stored email in `users` and `people`, including
 archived records (labelled). It never follows ownership to turn off a different
@@ -123,7 +147,8 @@ The first uses an in-memory SQLite database. `--mysql` shadows every accessed
 table with verified connection-local temporary tables. Both render synthetic
 list/confirmation HTML under `/tmp/ildra-email-issues/` for the Chromium check.
 The browser check uses desktop/mobile viewports and intercepted submissions.
-Fixtures cover failure evidence/classification, redirects, unmatched SES events,
+Fixtures cover failure evidence/classification, redirects, exclusion of CC/BCC,
+unmatched/ambiguous evidence, short reasons, wildcard search, deduplicated names,
 mailbox bounces, no inferred failures, deduplicated counts, filters/search/paging,
 selection/confirmation, role/CSRF/impersonation, exact account/People matches,
 changed-address guards, preference/audit atomicity and rollback, replay/no-op,

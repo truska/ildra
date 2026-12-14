@@ -147,6 +147,7 @@ function defaultEmailSettings(): array
         'email_test_redirect_enabled' => '0',
         'email_test_redirect_to' => 'clients@truska.com',
         'email_subject_prefix' => 'TEST',
+        'email_subject_suffix' => '',
         'email_from_name' => '',
         'email_from_email' => '',
         'email_reply_to' => '',
@@ -555,6 +556,10 @@ function saveEmailSettings(?PDO $pdo, array $data, array &$alerts): bool
     $cc = trim((string)($merged['email_cc_default'] ?? ''));
     $bcc = trim((string)($merged['email_bcc_default'] ?? ''));
     $prefix = trim((string)($merged['email_subject_prefix'] ?? ''));
+    $suffix = trim((string)($merged['email_subject_suffix'] ?? ''));
+    if (mb_strlen($suffix)>120 || preg_match('/[\r\n]/',$suffix)) {
+        $alerts[] = ['type'=>'danger','fields'=>['email_subject_suffix'],'message'=>'Enter a subject suffix of up to 120 characters on one line.'];
+    }
 
     $smtpHost = trim((string)($merged['email_smtp_host'] ?? ''));
     $smtpUser = trim((string)($merged['email_smtp_username'] ?? ''));
@@ -621,6 +626,7 @@ function saveEmailSettings(?PDO $pdo, array $data, array &$alerts): bool
         'email_test_redirect_enabled' => $redirectEnabled,
         'email_test_redirect_to' => $redirectTo,
         'email_subject_prefix' => $prefix,
+        'email_subject_suffix' => $suffix,
         'email_from_name' => $fromName,
         'email_from_email' => $fromEmail,
         'email_reply_to' => $replyTo,
@@ -990,6 +996,7 @@ function send_logged_email(?PDO $pdo, string $toEmail, string $subject, string $
     }
     ensureEmailTables($pdo);
     $settings = getEmailSettings($pdo);
+    $subject = email_subject_suffix($settings, $subject);
     // Migration test batches pin the reviewed redirect to this exact delivery settings snapshot.
     if (isset($meta['required_test_redirect']) && (($settings['email_test_redirect_enabled']??'0')!=='1'
         || trim((string)($settings['email_test_redirect_to']??''))!==(string)$meta['required_test_redirect'])) return false;
@@ -1162,13 +1169,20 @@ function send_logged_email(?PDO $pdo, string $toEmail, string $subject, string $
     }
 }
 
+/** Apply at rendering and again at the common sender, without duplicating the configured suffix. */
+function email_subject_suffix(array $settings, string $subject): string
+{
+    $suffix = trim((string)($settings['email_subject_suffix'] ?? ''));
+    if ($suffix === '') return $subject;
+    $suffix = preg_replace('/[\r\n]+/', ' ', $suffix);
+    $ending = ' ' . $suffix;
+    return str_ends_with($subject, $ending) ? $subject : $subject . $ending;
+}
+
 function subject_with_prefix(array $settings, string $subject): string
 {
     $prefix = trim((string)($settings['email_subject_prefix'] ?? ''));
-    if ($prefix === '') {
-        return $subject;
-    }
-    return '[' . $prefix . '] ' . $subject;
+    return email_subject_suffix($settings, $prefix === '' ? $subject : $prefix . ' ' . $subject);
 }
 
 function email_brand_name(array $siteSettings, array $emailSettings): string

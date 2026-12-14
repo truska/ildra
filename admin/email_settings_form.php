@@ -85,24 +85,29 @@ if (empty($canManageMailSettings)) { http_response_code(404); return; }
                 <div class="help-row">Choose Truska or Amazon SES below for each email type. Every send is logged.</div>
 
                 <div class="row g-3 mt-2 align-items-end">
-                    <div class="col-12 col-lg-4">
+                    <div class="col-12 col-lg-3">
                         <?php echo $fieldWarning('email_subject_prefix'); ?>
                         <label class="form-label fw-semibold" for="email_subject_prefix">Subject prefix</label>
                         <input class="form-control<?php echo isset($fieldErrors['email_subject_prefix']) ? ' is-invalid' : ''; ?>" id="email_subject_prefix"<?php echo $fieldAttributes('email_subject_prefix'); ?> name="email_subject_prefix" value="<?php echo h((string)($emailSettings['email_subject_prefix'] ?? '')); ?>" placeholder="TEST">
                     </div>
-                    <div class="col-12 col-lg-4">
+                    <div class="col-12 col-lg-3">
+                        <?php echo $fieldWarning('email_subject_suffix'); ?>
+                        <label class="form-label fw-semibold" for="email_subject_suffix">Subject suffix</label>
+                        <input class="form-control<?php echo isset($fieldErrors['email_subject_suffix']) ? ' is-invalid' : ''; ?>" id="email_subject_suffix"<?php echo $fieldAttributes('email_subject_suffix'); ?> name="email_subject_suffix" maxlength="120" value="<?php echo h((string)($emailSettings['email_subject_suffix'] ?? '')); ?>" placeholder="Optional">
+                    </div>
+                    <div class="col-12 col-lg-3">
                         <?php echo $fieldWarning('email_from_name'); ?>
                         <label class="form-label fw-semibold" for="email_from_name">From name</label>
                         <input class="form-control<?php echo isset($fieldErrors['email_from_name']) ? ' is-invalid' : ''; ?>" id="email_from_name"<?php echo $fieldAttributes('email_from_name'); ?> name="email_from_name" value="<?php echo h((string)($emailSettings['email_from_name'] ?? '')); ?>" placeholder="<?php echo h((string)($siteSettings['hero_title'] ?? defaultSiteSettings()['hero_title'])); ?>">
                     </div>
-                    <div class="col-12 col-lg-4">
+                    <div class="col-12 col-lg-3">
                         <?php echo $fieldWarning('email_from_email'); ?>
                         <label class="form-label fw-semibold" for="email_from_email">From email</label>
                         <input class="form-control<?php echo isset($fieldErrors['email_from_email']) ? ' is-invalid' : ''; ?>" id="email_from_email"<?php echo $fieldAttributes('email_from_email'); ?> name="email_from_email" value="<?php echo h((string)($emailSettings['email_from_email'] ?? '')); ?>" placeholder="no-reply@example.com">
                         <div class="help-row">Delivery identity used in the From header. This may be a no-reply SMTP address and is not shown in the email signature.</div>
                     </div>
                     <div class="col-12">
-                        <div class="help-row">Example subject: <code>[TEST]</code> Purchase Confirmation …</div>
+                        <div class="help-row">Example suffix: <code>- ILDRA</code> produces <code>Subject - ILDRA</code>. Prefix and suffix use your text without added brackets. Include any separator you want; leave either field blank to omit it.</div>
                     </div>
                 </div>
             </div>

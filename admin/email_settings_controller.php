@@ -14,6 +14,7 @@ if (empty($canManageMailSettings)) { http_response_code(404); return; }
             'email_test_redirect_enabled' => isset($_POST['email_test_redirect_enabled']) ? '1' : '0',
             'email_test_redirect_to' => trim((string)($_POST['email_test_redirect_to'] ?? '')),
             'email_subject_prefix' => trim((string)($_POST['email_subject_prefix'] ?? '')),
+            'email_subject_suffix' => trim((string)($_POST['email_subject_suffix'] ?? '')),
             'email_from_name' => trim((string)($_POST['email_from_name'] ?? '')),
             'email_from_email' => trim((string)($_POST['email_from_email'] ?? '')),
             'email_reply_to' => trim((string)($_POST['email_reply_to'] ?? '')),

@@ -200,3 +200,27 @@ role checks, inline test-recipient validation, legacy GET/POST redirects, tab
 placement and navigation. `php scripts/test_email_delivery.php` renders the shared
 form and checks validation, transport defaults/choice, the Settings form target
 and secret exclusion. All delivery remains simulated.
+
+
+## Optional subject suffix — 14 December 2026
+
+Settings → Email has Subject suffix beside Subject prefix. A nonblank value is
+appended as plain text to every outgoing subject through the common sender;
+blank adds nothing. Subject renderers also include it so previews and generated
+receipt subjects agree with delivery, with a duplicate check at the sender.
+For example, prefix `ILDRA` and suffix `- automated` produce
+`ILDRA Entry Confirmation | Trail Ride [BK-…] - automated`.
+Prefix and suffix add no automatic brackets or punctuation: include any desired
+separator in the configured text. One space separates each nonblank field from
+the subject. Existing brackets typed into a saved setting remain literal text;
+clear/edit those fields to remove them. The suffix accepts up to 120 characters
+on one line, uses the normal inline field errors, and is audited with other mail
+settings. Its default is blank; this release changes no real saved setting.
+
+No schema migration is needed: it uses the existing site_settings key/value store.
+Deploy the shared email helper and both mail-settings controller/form together
+through the usual Dev commit/push and destination `git pull --ff-only` workflow
+after backups. Verify saved/blank rendering without sending a real test email.
+Existing stored email history is not rewritten. Tests simulate delivery for every
+message kind and verify blank/whitespace, suffix-only, prefix+suffix, duplicate
+avoidance, saving/clearing, validation, controller payload and settings audit.

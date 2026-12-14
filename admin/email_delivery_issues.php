@@ -5,13 +5,14 @@ require_once __DIR__.'/../email_delivery_issues.php';
 if (!emailIssuesAllowed($currentUser)) { http_response_code(403); exit('Access denied.'); }
 header('Cache-Control: no-store');
 $filters=[];
-foreach (['q','type','date_from','date_to','mailing'] as $key) $filters[$key]=is_string($_GET[$key]??null)?trim($_GET[$key]):'';
+foreach (['q','type','reason','date_from','date_to','mailing'] as $key) $filters[$key]=is_string($_GET[$key]??null)?trim($_GET[$key]):'';
 foreach (['date_from','date_to'] as $key) {
     if ($filters[$key]!=='' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$filters[$key]) || !($date=DateTimeImmutable::createFromFormat('!Y-m-d',$filters[$key])) || $date->format('Y-m-d')!==$filters[$key])) {
         $alerts[]=['type'=>'warning','message'=>'Use a valid date for the date filter.'];$filters[$key]='';
     }
 }
 if (!isset(emailIssuesTypes()[$filters['type']])) $filters['type']='';
+if (!isset(emailIssuesReasons()[$filters['reason']])) $filters['reason']='';
 $review=null;$reasonError=null;
 $reason=is_string($_POST['reason']??null)?$_POST['reason']:'Recorded email delivery failure reviewed during migration.';
 try {

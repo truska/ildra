@@ -52,7 +52,7 @@ $cases = [
 ];
 foreach ($cases as [$purchaseItems,$expected]) {
  $rendered=render_booking_confirmation_email(['booking_ref'=>'BK-FIXTURE1','items'=>$purchaseItems],[],['email_subject_prefix'=>'ILDRA']);
- checkReceipt($rendered['subject']==='[ILDRA] '.$expected.' [BK-FIXTURE1]', 'Unexpected subject: '.$rendered['subject']);
+ checkReceipt($rendered['subject']==='ILDRA '.$expected.' [BK-FIXTURE1]', 'Unexpected subject: '.$rendered['subject']);
  $heading=explode(' | ',$expected)[0];
  checkReceipt(str_contains($rendered['html'],h($heading)), 'HTML receipt heading disagrees with subject');
  checkReceipt(str_contains($rendered['text'],$heading), 'Text receipt heading disagrees with subject');

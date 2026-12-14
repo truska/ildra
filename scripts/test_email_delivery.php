@@ -57,7 +57,7 @@ namespace DeliveryFixture {
     foreach (['defaultEmailSettings', 'emailDeliveryTypes', 'emailDeliveryRoutes', 'emailDeliverySystem',
         'emailSesSettings', 'emailSesReady', 'send_logged_email', 'email_site_code',
         'email_generate_bounce_token', 'email_bounce_sender', 'email_message_id',
-        'email_safe_debug_error', 'parseEmailList', 'saveEmailSettings'] as $name) {
+        'email_safe_debug_error', 'parseEmailList', 'saveEmailSettings', 'email_subject_suffix', 'subject_with_prefix'] as $name) {
         $start = strpos($source, 'function ' . $name . '(');
         check($start !== false, 'Missing production function ' . $name);
         $end = strpos($source, "\nfunction ", $start + 1);
@@ -83,6 +83,25 @@ namespace DeliveryFixture {
         State::$sent = []; State::$log = [];
         return send_logged_email($pdo, 'recipient@example.test', 'Fixture', '<p>Fixture</p>', 'Fixture', $meta, [['filename' => 'fixture.txt', 'content' => 'fixture']], ['additional@example.test']);
     };
+    foreach ([
+        [[], 'Subject'],
+        [['email_subject_suffix'=>''], 'Subject'],
+        [['email_subject_suffix'=>'   '], 'Subject'],
+        [['email_subject_suffix'=>' Dev '], 'Subject Dev'],
+        [['email_subject_suffix'=>'- ILDRA'], 'Subject - ILDRA'],
+        [['email_subject_prefix'=>'ILDRA |','email_subject_suffix'=>'— automated'], 'ILDRA | Subject — automated'],
+        [['email_subject_prefix'=>'ILDRA','email_subject_suffix'=>'Dev'], 'ILDRA Subject Dev'],
+    ] as [$subjectSettings,$expected]) check(subject_with_prefix($subjectSettings,'Subject')===$expected,'Subject prefix/suffix formatting');
+    State::$settings=array_replace($base,['email_subject_suffix'=>'Dev']);
+    foreach (array_keys(emailDeliveryTypes()) as $kind) {
+        check($send(['type'=>$kind]),'Suffix fixture send failed for '.$kind);
+        check(State::$log['subject']==='Fixture Dev' && State::$sent[0][6]==='Fixture Dev','Suffix missing from log/transport for '.$kind);
+    }
+    $decorated=subject_with_prefix(State::$settings,'Subject');
+    State::$sent=[];
+    check(send_logged_email($pdo,'recipient@example.test',$decorated,'<p>Fixture</p>','Fixture',['type'=>'test']),'Decorated fixture failed');
+    check(State::$sent[0][6]===$decorated && substr_count($decorated,' Dev')===1,'Suffix added twice');
+    State::$settings=$base;State::$sent=[];State::$log=[];
     foreach ([
         [],
         ['cc_default'=>'private-cc@example.test','bcc_default'=>'private-bcc@example.test'],
@@ -176,6 +195,15 @@ namespace DeliveryFixture {
     check(!saveEmailSettings($pdo, ['email_delivery_routes' => '{"password_reset":"invalid"}'], $alerts) && State::$saved === [], 'Invalid provider saved');
     $alerts = [];
     check(!saveEmailSettings($pdo, ['email_delivery_routes' => '{"unknown":"ses"}'], $alerts), 'Unknown message type saved');
+    State::$saved=[];$alerts=[];
+    check(saveEmailSettings($pdo,['email_subject_suffix'=>' Dev '],$alerts) && State::$saved['email_subject_suffix']==='Dev','Suffix setting not saved/trimmed');
+    State::$saved=[];$alerts=[];
+    check(saveEmailSettings($pdo,['email_subject_suffix'=>''],$alerts) && State::$saved['email_subject_suffix']==='','Suffix cannot be cleared');
+    foreach(["bad\nsuffix",str_repeat('x',121)] as $badSuffix){
+        State::$saved=[];$alerts=[];
+        check(!saveEmailSettings($pdo,['email_subject_suffix'=>$badSuffix],$alerts)&&!State::$saved,'Invalid suffix saved');
+        check($alerts[0]['fields']===['email_subject_suffix'],'Suffix validation not linked to its field');
+    }
     // Render the actual settings template offline and inspect its form controls.
     $controller = file_get_contents(dirname(__DIR__) . '/admin/email_settings_controller.php');
     $template = substr($controller, strpos($controller, '    // Keep field validation beside its control'))
@@ -198,6 +226,8 @@ namespace DeliveryFixture {
     check($xpath->query('//input[@id="email_from_email" and @aria-invalid]')->length === 0, 'Unrelated field marked invalid');
     check($xpath->query('//select[@name="email_delivery_default"]/option')->length === 2, 'Default system options missing');
     check($xpath->query('//form[contains(@action,"settings.php?tab=email")]')->length === 1, 'Mail form must submit to Settings Email tab');
+    check($xpath->query('//input[@name="email_subject_suffix" and @maxlength="120"]')->length===1,'Suffix control missing');
+    check($xpath->query('//input[@name="email_subject_prefix"]/parent::div/following-sibling::div[1]/input[@name="email_subject_suffix"]')->length===1,'Suffix not beside prefix');
     check($xpath->query('//input[@name="settings_section" and @value="email"]')->length === 1, 'Mail settings section marker missing');
 
     check($xpath->query('//select[@name="test_system"]/option')->length === 2, 'Test system options missing');
