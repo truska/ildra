@@ -36,3 +36,26 @@ foreach (['receipt page'=>$html, 'HTML email'=>$mail['html'], 'plain text email'
 }
 checkReceipt(str_contains(entry_components_summary($items[3]['metadata']), 'Insurance and declarations'), 'Consent snapshot was lost');
 echo "PASS: receipt page and HTML/plain text email omit consent and retain paid extras. No emails sent.\n";
+
+$ride = ['booking_type'=>'ride','event_title'=>'Shane’s Castle Ride','metadata'=>['rider_name'=>'Private Rider','horse_name'=>'Private Horse']];
+$dinner = ['booking_type'=>'event','event_title'=>'AGM Dinner'];
+$member = ['booking_type'=>'membership','metadata'=>['membership_year'=>2027]];
+$logbook = ['booking_type'=>'horse_logbook','metadata'=>['logbook_year'=>2027]];
+$cases = [
+ [[$ride,$ride], 'Entry Confirmation | Shane’s Castle Ride'],
+ [[$ride,$dinner,$ride], 'Entry Confirmation | Shane’s Castle Ride | AGM Dinner'],
+ [[$member,$member], 'Purchase Confirmation | Member'],
+ [[$logbook,$logbook], 'Purchase Confirmation | Logbook'],
+ [[$member,$logbook], 'Purchase Confirmation | Member | Logbook'],
+ [[$ride,$member,$logbook,$ride,$member], 'Entry & Purchase Confirmation | Shane’s Castle Ride | Member | Logbook'],
+ [[$dinner], 'Entry Confirmation | AGM Dinner'],
+];
+foreach ($cases as [$purchaseItems,$expected]) {
+ $rendered=render_booking_confirmation_email(['booking_ref'=>'BK-FIXTURE1','items'=>$purchaseItems],[],['email_subject_prefix'=>'ILDRA']);
+ checkReceipt($rendered['subject']==='[ILDRA] '.$expected.' [BK-FIXTURE1]', 'Unexpected subject: '.$rendered['subject']);
+ $heading=explode(' | ',$expected)[0];
+ checkReceipt(str_contains($rendered['html'],h($heading)), 'HTML receipt heading disagrees with subject');
+ checkReceipt(str_contains($rendered['text'],$heading), 'Text receipt heading disagrees with subject');
+ checkReceipt(!str_contains($rendered['subject'],'Private'), 'Subject includes personal names');
+}
+echo "PASS: event, membership, logbook and mixed subjects, deduplicated labels, prefix/reference and matching headings. No emails sent.\n";

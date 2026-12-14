@@ -253,7 +253,7 @@ admin_layout_start('Dashboard', 'dashboard');
     <?php
     $annualCards = [
         ['label' => 'Members ' . $summaryYear, 'value' => $annualMembers, 'icon' => 'fa-users', 'color' => '#bfe4e9'],
-        ['label' => 'Horse Logbooks ' . $summaryYear, 'value' => $annualLogbooks, 'icon' => 'fa-horse', 'color' => '#d0dcf5'],
+        ['label' => 'Logbooks ' . $summaryYear, 'value' => $annualLogbooks, 'icon' => 'fa-horse', 'color' => '#d0dcf5'],
         ['label' => 'Email Notifications', 'value' => $emailNotificationSignups, 'icon' => 'fa-envelope', 'color' => '#f7d3bd'],
     ];
     foreach ($annualCards as $card):

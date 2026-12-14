@@ -171,17 +171,15 @@ $orderBy = $sortFields[$sortKey] ?? 'b.created_at';
 $entries = ($event && $pdo) ? fetch_entries_for_event($pdo, $eventId, $orderBy, strtoupper($sortDir), 'active') : [];
 $withdrawnEntries = ($event && $pdo) ? fetch_entries_for_event($pdo, $eventId, $orderBy, strtoupper($sortDir), 'withdrawn') : [];
 
+$printNameOrder = ($_GET['name_order'] ?? '') === 'first' ? 'first' : 'surname';
 $printEntries = $entries;
-usort($printEntries, static function (array $a, array $b): int {
+usort($printEntries, static function (array $a, array $b) use ($printNameOrder): int {
     $nameA = rider_name_parts($a);
     $nameB = rider_name_parts($b);
-    $surnameCompare = strcasecmp($nameA['surname'], $nameB['surname']);
-    if ($surnameCompare !== 0) {
-        return $surnameCompare;
-    }
-    $firstCompare = strcasecmp($nameA['first'], $nameB['first']);
-    if ($firstCompare !== 0) {
-        return $firstCompare;
+    $keys = $printNameOrder === 'first' ? ['first', 'surname'] : ['surname', 'first'];
+    foreach ($keys as $key) {
+        $compare = strcasecmp($nameA[$key], $nameB[$key]);
+        if ($compare !== 0) return $compare;
     }
     return (int)($a['id'] ?? 0) <=> (int)($b['id'] ?? 0);
 });
@@ -413,9 +411,16 @@ if ($event && $printMode) {
         .print-actions {
             display: flex;
             justify-content: flex-end;
+            align-items: center;
+            flex-wrap: wrap;
             gap: 8px;
             margin-bottom: 14px;
         }
+        .print-actions form { display: flex; align-items: center; gap: 6px; }
+        .print-actions select { padding: 6px; font: inherit; }
+        .organiser-table { table-layout: fixed; font-size: 11px; }
+        .organiser-table th, .organiser-table td { padding: 5px 4px; overflow-wrap: anywhere; }
+        .organiser-table tr { break-inside: avoid; }
         .print-actions a,
         .print-actions button {
             border: 1px solid #888;
@@ -466,7 +471,6 @@ if ($event && $printMode) {
         }
         td.blank-col {
             height: 24px;
-            width: 11%;
         }
         .small-note {
             margin-top: 8px;
@@ -489,6 +493,22 @@ if ($event && $printMode) {
 <body>
     <div class="print-shell">
         <div class="print-actions">
+            <?php if (!$isRiderInfoPrint): ?>
+            <form method="get">
+                <input type="hidden" name="event_id" value="<?php echo (int)$eventId; ?>">
+                <input type="hidden" name="print" value="organiser_list">
+                <?php if ($organiserView): ?>
+                <input type="hidden" name="organiser" value="1">
+                <input type="hidden" name="return_query" value="<?php echo h($organiserReturnQuery); ?>">
+                <?php endif; ?>
+                <label for="name-order">Name order</label>
+                <select id="name-order" name="name_order" onchange="this.form.submit()">
+                    <option value="surname" <?php echo $printNameOrder === 'surname' ? 'selected' : ''; ?>>Surname first</option>
+                    <option value="first" <?php echo $printNameOrder === 'first' ? 'selected' : ''; ?>>First name first</option>
+                </select>
+                <button type="submit">Apply</button>
+            </form>
+            <?php endif; ?>
             <button type="button" onclick="window.print()">Print</button>
             <button type="button" onclick="window.close()">Close Window</button>
         </div>
@@ -503,7 +523,7 @@ if ($event && $printMode) {
             <?php endif; ?>
         </div>
 
-        <table>
+        <table class="<?php echo $isRiderInfoPrint ? '' : 'organiser-table'; ?>">
             <thead>
                 <?php if ($isRiderInfoPrint): ?>
                 <tr>
@@ -515,14 +535,15 @@ if ($event && $printMode) {
                 </tr>
                 <?php else: ?>
                 <tr>
-                    <th style="width:6%;">#</th>
-                    <th style="width:16%;">Surname</th>
-                    <th style="width:16%;">First name</th>
-                    <th style="width:17%;">Horse Name</th>
+                    <th style="width:4%;">#</th>
+                    <th style="width:15%;"><?php echo $printNameOrder === 'first' ? 'First name' : 'Surname'; ?></th>
+                    <th style="width:15%;"><?php echo $printNameOrder === 'first' ? 'Surname' : 'First name'; ?></th>
+                    <th style="width:18%;">Horse Name</th>
                     <th style="width:17%;">Class</th>
-                    <th style="width:10%;">Rosette</th>
-                    <th style="width:10%;">Out</th>
-                    <th style="width:10%;">In</th>
+                    <th style="width:8%;">Rosette</th>
+                    <th style="width:7%;" title="Arrived">ARR</th>
+                    <th style="width:8%;">Out</th>
+                    <th style="width:8%;">In</th>
                 </tr>
                 <?php endif; ?>
             </thead>
@@ -549,11 +570,13 @@ if ($event && $printMode) {
                     <?php else: ?>
                     <tr>
                         <td><?php echo (int)($index + 1); ?></td>
-                        <td><?php echo h($nameParts['surname'] !== '' ? $nameParts['surname'] : '—'); ?></td>
-                        <td><?php echo h($nameParts['first'] !== '' ? $nameParts['first'] : '—'); ?></td>
+                        <?php foreach ($printNameOrder === 'first' ? ['first', 'surname'] : ['surname', 'first'] as $nameKey): ?>
+                        <td><?php echo h($nameParts[$nameKey] !== '' ? $nameParts[$nameKey] : '—'); ?></td>
+                        <?php endforeach; ?>
                         <td><?php echo h($horse !== '' ? $horse : '—'); ?></td>
                         <td><?php echo h($classLabel !== '' ? $classLabel : '—'); ?></td>
                         <td><?php echo h($rosetteLabel); ?></td>
+                        <td class="blank-col"></td>
                         <td class="blank-col"></td>
                         <td class="blank-col"></td>
                     </tr>
@@ -561,7 +584,7 @@ if ($event && $printMode) {
                 <?php endforeach; ?>
                 <?php if (!$printEntries): ?>
                     <tr>
-                        <td colspan="<?php echo $isRiderInfoPrint ? 5 : 8; ?>">No accepted entries yet.</td>
+                        <td colspan="<?php echo $isRiderInfoPrint ? 5 : 9; ?>">No accepted entries yet.</td>
                     </tr>
                 <?php endif; ?>
             </tbody>

@@ -1310,35 +1310,34 @@ function render_booking_confirmation_email(array $order, array $siteSettings, ar
     $payment = is_array($order['payment_breakdown'] ?? null) ? $order['payment_breakdown'] : [];
 
     $purchaseKinds = [];
-    $purchaseYears = [];
+    $subjectLabels = [];
     foreach ($items as $item) {
         $bookingType = strtolower(trim((string)($item['booking_type'] ?? '')));
-        $meta = is_array($item['metadata'] ?? null) ? $item['metadata'] : [];
-        $yearKey = $bookingType === 'membership' ? 'membership_year' : ($bookingType === 'horse_logbook' ? 'logbook_year' : null);
-        if ($yearKey) {
-            $year = (int)($meta[$yearKey] ?? $item[$yearKey] ?? $meta['valid_year'] ?? $item['valid_year'] ?? 0);
-            if ($year > 0) $purchaseYears[] = $year;
-        }
-        $purchaseKinds[] = $bookingType === 'membership'
-            ? 'membership'
-            : ($bookingType === 'horse_logbook' ? 'horse_logbook' : 'entry');
+        $kind = match ($bookingType) {
+            'membership' => 'membership',
+            'horse_logbook' => 'horse_logbook',
+            default => 'entry',
+        };
+        $purchaseKinds[] = $kind;
+        $label = match ($kind) {
+            'membership' => 'Member',
+            'horse_logbook' => 'Logbook',
+            default => trim((string)($item['event_title'] ?? '')),
+        };
+        // Use saved purchase labels, without rider/horse details or repeated events.
+        $label = trim((string)preg_replace('/[\s\x00-\x1f\x7f]+/u', ' ', $label));
+        if ($label === '') $label = 'Event';
+        $subjectLabels[$kind . ':' . mb_strtolower($label, 'UTF-8')] = $label;
     }
     $purchaseKinds = array_values(array_unique($purchaseKinds));
-    $confirmationTitle = count($purchaseKinds) === 1
-        ? match ($purchaseKinds[0]) {
-            'membership' => 'Membership Purchase Confirmation',
-            'horse_logbook' => 'Horse Logbook Purchase Confirmation',
-            'entry' => 'Entry Confirmation',
-            default => 'Purchase Confirmation',
-        }
+    $hasEntries = in_array('entry', $purchaseKinds, true);
+    $hasPurchases = in_array('membership', $purchaseKinds, true) || in_array('horse_logbook', $purchaseKinds, true);
+    $confirmationTitle = $hasEntries
+        ? ($hasPurchases ? 'Entry & Purchase Confirmation' : 'Entry Confirmation')
         : 'Purchase Confirmation';
-    if ($purchaseYears && !in_array('entry', $purchaseKinds, true)) {
-        $purchaseYears = array_values(array_unique($purchaseYears));
-        sort($purchaseYears);
-        $confirmationTitle = implode(' / ', $purchaseYears) . ' ' . $confirmationTitle;
-    }
-
-    $subject = subject_with_prefix($emailSettings, "{$confirmationTitle} {$bookingRef}");
+    $subject = subject_with_prefix($emailSettings, $confirmationTitle
+        . ($subjectLabels ? ' | ' . implode(' | ', $subjectLabels) : '')
+        . ($bookingRef !== '' ? ' [' . $bookingRef . ']' : ''));
 
     $rowsHtml = '';
     $rowsText = [];
