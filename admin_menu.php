@@ -46,6 +46,7 @@ function defaultAdminMenuItems(): array
         ['onboarding', 'Onboarding', 'onboarding.php', 'fa-solid fa-list-check'],
         ['audit_log', 'Audit Log', 'audit_log.php', 'fa-solid fa-clock-rotate-left'],
         ['email_delivery_issues', 'Email Delivery Issues', 'email_delivery_issues.php', 'fa-solid fa-envelope-circle-check'],
+        ['migration_management', 'Migration Management', 'migration_management.php', 'fa-solid fa-list-check'],
     ];
     $out = [];
     foreach ($rows as $index => $row) {
@@ -75,7 +76,7 @@ function adminMenuFixedRoles(string $key): array
     if (in_array($key, ['tech', 'tech_email', 'testing_reset', 'image_folders', 'coupons', 'audit_log'], true)) {
         return ['superadmin'];
     }
-    if (in_array($key, ['users', 'email', 'email_campaigns', 'email_delivery_issues', 'pricing_schemes', 'event_types', 'people', 'horses', 'external_recognition', 'awards', 'menu', 'asset_library', 'help', 'help_accounts'], true)) {
+    if (in_array($key, ['users', 'email', 'email_campaigns', 'email_delivery_issues', 'migration_management', 'pricing_schemes', 'event_types', 'people', 'horses', 'external_recognition', 'awards', 'menu', 'asset_library', 'help', 'help_accounts'], true)) {
         return ['superadmin', 'admin', 'manager'];
     }
     return ['superadmin', 'admin', 'manager', 'organiser'];
@@ -141,7 +142,7 @@ function ensureAdminMenuTable(?PDO $pdo): void
                 SET child.parent_id = tech.id
                 WHERE child.menu_key = " . $pdo->quote($item['menu_key']));
         }
-        if (in_array($item['menu_key'], ['old_image_library', 'onboarding', 'email_delivery_issues'], true) && $stmt->rowCount() > 0) {
+        if (in_array($item['menu_key'], ['old_image_library', 'onboarding', 'email_delivery_issues', 'migration_management'], true) && $stmt->rowCount() > 0) {
             $pdo->exec("UPDATE admin_menu_items child JOIN admin_menu_items parent
                 ON parent.parent_id IS NULL AND parent.is_deleted=0 AND (parent.menu_key='admin' OR LOWER(parent.label)='admin')
                 SET child.parent_id=parent.id WHERE child.menu_key=" . $pdo->quote($item['menu_key']));
