@@ -168,6 +168,9 @@ admin_layout_start('Dashboard', 'dashboard');
         font-size: 2.5rem;
         flex: 0 0 102px;
     }
+    .dash-stat-card-pastel .dash-stat-icon {
+        color: #435064;
+    }
     .dash-stat-body {
         background: #fff;
         flex: 1;
@@ -224,15 +227,15 @@ admin_layout_start('Dashboard', 'dashboard');
         <div class="row g-3 justify-content-start mb-4">
             <?php
             $classCards = [
-                ['label' => 'PR Entries', 'value' => $nextRideSummary['classes']['PR'], 'icon' => 'fa-horse-saddle', 'color' => '#bfe3be'],
-                ['label' => 'VPR Entries', 'value' => $nextRideSummary['classes']['VPR'], 'icon' => 'fa-heart-pulse', 'color' => '#ff7c6f'],
-                ['label' => 'CTR Entries', 'value' => $nextRideSummary['classes']['CTR'], 'icon' => 'fa-stethoscope', 'color' => '#c8b67a'],
-                ['label' => 'ER Entries', 'value' => $nextRideSummary['classes']['ER'], 'icon' => 'fa-stopwatch', 'color' => '#f1dd73'],
+                ['label' => 'PR Entries', 'value' => $nextRideSummary['classes']['PR'], 'icon' => 'fa-horse-saddle', 'color' => '#c8e8d5'],
+                ['label' => 'VPR Entries', 'value' => $nextRideSummary['classes']['VPR'], 'icon' => 'fa-heart-pulse', 'color' => '#f4c6d5'],
+                ['label' => 'CTR Entries', 'value' => $nextRideSummary['classes']['CTR'], 'icon' => 'fa-stethoscope', 'color' => '#d8cef2'],
+                ['label' => 'ER Entries', 'value' => $nextRideSummary['classes']['ER'], 'icon' => 'fa-stopwatch', 'color' => '#f6e6ab'],
             ];
             foreach ($classCards as $card):
             ?>
                 <div class="col-12 col-md-6 col-xl-3">
-                    <div class="dash-stat-card">
+                    <div class="dash-stat-card dash-stat-card-pastel">
                         <div class="dash-stat-icon" style="background: <?php echo h($card['color']); ?>;">
                             <i class="fa-solid <?php echo h($card['icon']); ?>"></i>
                         </div>
@@ -249,21 +252,20 @@ admin_layout_start('Dashboard', 'dashboard');
 <div class="row g-3 justify-content-start mb-4">
     <?php
     $annualCards = [
-        ['label' => 'Members', 'value' => $annualMembers, 'detail' => 'Total ' . $summaryYear . ' members · all types', 'icon' => 'fa-users', 'color' => '#298568'],
-        ['label' => 'Horse Logbooks', 'value' => $annualLogbooks, 'detail' => 'Total ' . $summaryYear . ' logbooks bought', 'icon' => 'fa-horse', 'color' => '#507aa5'],
-        ['label' => 'Email Notifications', 'value' => $emailNotificationSignups, 'detail' => 'Accounts signed up for Ride Reminders and Updates', 'icon' => 'fa-envelope', 'color' => '#a4772d'],
+        ['label' => 'Members ' . $summaryYear, 'value' => $annualMembers, 'icon' => 'fa-users', 'color' => '#bfe4e9'],
+        ['label' => 'Horse Logbooks ' . $summaryYear, 'value' => $annualLogbooks, 'icon' => 'fa-horse', 'color' => '#d0dcf5'],
+        ['label' => 'Email Notifications', 'value' => $emailNotificationSignups, 'icon' => 'fa-envelope', 'color' => '#f7d3bd'],
     ];
     foreach ($annualCards as $card):
     ?>
         <div class="col-12 col-md-6 col-xl-3">
-            <div class="dash-stat-card">
+            <div class="dash-stat-card dash-stat-card-pastel">
                 <div class="dash-stat-icon" style="background: <?php echo h($card['color']); ?>;">
                     <i class="fa-solid <?php echo h($card['icon']); ?>" aria-hidden="true"></i>
                 </div>
                 <div class="dash-stat-body">
                     <div class="dash-stat-value"><?php echo $card['value'] === null ? '—' : h((string)$card['value']); ?></div>
                     <div class="dash-stat-label"><?php echo h($card['label']); ?></div>
-                    <div class="small text-muted"><?php echo h($card['detail']); ?></div>
                 </div>
             </div>
         </div>
@@ -273,15 +275,15 @@ admin_layout_start('Dashboard', 'dashboard');
 <div class="row g-3 justify-content-start mb-4">
     <?php
     $onboardingCards = [
-        ['label' => 'Users Registered', 'value' => $registrationSummary['registered'] ?? null, 'icon' => 'fa-users', 'color' => '#298568'],
-        ['label' => 'Onboarded', 'value' => $registrationSummary['onboarded'] ?? null, 'icon' => 'fa-user-check', 'color' => '#507aa5'],
-        ['label' => 'New Joins', 'value' => $registrationSummary['new_joins'] ?? null, 'icon' => 'fa-user-plus', 'color' => '#a4772d'],
-        ['label' => 'Still to Onboard', 'value' => $registrationSummary['pending'] ?? null, 'icon' => 'fa-user-clock', 'color' => '#87619c'],
+        ['label' => 'Users Registered', 'value' => $registrationSummary['registered'] ?? null, 'icon' => 'fa-users', 'color' => '#e6cdee'],
+        ['label' => 'Onboarded', 'value' => $registrationSummary['onboarded'] ?? null, 'icon' => 'fa-user-check', 'color' => '#cce7bf'],
+        ['label' => 'New Joins', 'value' => $registrationSummary['new_joins'] ?? null, 'icon' => 'fa-user-plus', 'color' => '#f3cedf'],
+        ['label' => 'Still to Onboard', 'value' => $registrationSummary['pending'] ?? null, 'icon' => 'fa-user-clock', 'color' => '#dad4f4'],
     ];
     foreach ($onboardingCards as $card):
     ?>
         <div class="col-12 col-md-6 col-xl-3">
-            <div class="dash-stat-card">
+            <div class="dash-stat-card dash-stat-card-pastel">
                 <div class="dash-stat-icon" style="background: <?php echo h($card['color']); ?>;">
                     <i class="fa-solid <?php echo h($card['icon']); ?>" aria-hidden="true"></i>
                 </div>
