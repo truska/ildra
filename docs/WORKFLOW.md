@@ -1548,3 +1548,14 @@ and protected-login checks. No real records or emails are changed by this test.
 then `node scripts/tests/account_email_changes.cjs /tmp/ildra-email-change-modal.html`
 checks the actual modal at desktop/mobile widths, selected/all/cancel submissions
 and horizontal overflow with network requests blocked and local pinned Bootstrap.
+
+## Account authenticator section respects site switch — 15 December 2026
+
+My Account shows the Authenticator app section only while the existing
+`auth_app_login_enabled` setting is enabled. With the switch off, account setup,
+confirmation and disable submissions are rejected and pending setup is cleared.
+The previous disabled-site warning/setup controls are no longer shown. The
+existing Admin Settings authenticator login switch controls visibility as well
+as login availability. Existing authenticator registrations are retained.
+Verification: actual section rendered with switch off/on, PHP syntax and diff
+checks passed; no user authentication details were changed.

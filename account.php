@@ -98,8 +98,9 @@ if (!$pages) {
 $navTree = buildNavTree($pages);
 $isLoggedIn = !empty($currentUser);
 $userId = (int)($currentUser['id'] ?? 0);
-$authAppStatus = $isLoggedIn ? currentUserAuthAppStatus($pdo, $userId) : ['enabled' => false, 'confirmed_at' => null];
-$authAppSetup = $isLoggedIn ? pendingAuthAppSetup($currentUser ?: [], $siteSettings) : null;
+$authAppManagementEnabled = !empty($siteSettings['auth_app_login_enabled']);
+$authAppStatus = $isLoggedIn && $authAppManagementEnabled ? currentUserAuthAppStatus($pdo, $userId) : ['enabled' => false, 'confirmed_at' => null];
+$authAppSetup = $isLoggedIn && $authAppManagementEnabled ? pendingAuthAppSetup($currentUser ?: [], $siteSettings) : null;
 $accountView = (string)($_GET['view'] ?? '');
 $accountFocusHorses = $accountView === 'horses';
 // People and Horses links/bookmarks now open the same account dashboard.
@@ -374,6 +375,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 header('Location: ' . $basePath . '/account?view=my-account');
                 exit;
             }
+        } elseif (!$authAppManagementEnabled && in_array($action, ['auth_app_begin_setup','auth_app_confirm_setup','auth_app_disable'], true)) {
+            authAppClearPendingSetup();
+            $accountView = 'my-account';
+            $alerts[] = ['type'=>'warning', 'message'=>'Authenticator app access is currently disabled.'];
         } elseif ($action === 'auth_app_begin_setup') {
             $authAppSetup = beginAuthAppSetup($pdo, $currentUser ?: [], $siteSettings, $alerts);
             $accountView = 'my-account';
@@ -1171,6 +1176,7 @@ $accountIntroAutoOpen = false;
                                     </form>
                                 </div>
 
+                                <?php if ($authAppManagementEnabled): ?>
                                 <div class="card-soft p-4 mt-4">
                                     <div class="d-flex flex-column flex-md-row justify-content-between align-items-start gap-3 mb-3">
                                         <div>
@@ -1183,9 +1189,6 @@ $accountIntroAutoOpen = false;
                                             <span class="badge-role"><?php echo !empty($authAppStatus['enabled']) ? 'Enabled' : 'Not set up'; ?></span>
                                         </div>
                                     </div>
-                                    <?php if (empty($siteSettings['auth_app_login_enabled']) || (string)$siteSettings['auth_app_login_enabled'] === '0'): ?>
-                                        <div class="alert alert-warning mb-3">Authenticator app login is currently disabled at site level. Users can set it up, but it will not appear as a login option until the site setting is enabled.</div>
-                                    <?php endif; ?>
                                     <?php if (!empty($authAppStatus['enabled'])): ?><p class="text-muted small mb-3">Confirmed <?php echo h(format_display_date($authAppStatus['confirmed_at'] ?? null, 'recently')); ?>.</p><?php endif; ?>
                                     <?php if (!$authAppSetup): ?>
                                         <form method="POST" class="row g-3">
@@ -1223,6 +1226,8 @@ $accountIntroAutoOpen = false;
                                             </div>
                                     <?php endif; ?>
                                 </div>
+
+                                <?php endif; ?>
 
                             <?php elseif ($accountView === 'recognition'): ?>
                                 <?php
