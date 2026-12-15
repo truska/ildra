@@ -172,3 +172,33 @@ Add Admin → Audit Log with:
 - Prefer field-level change summaries over saving full database rows.
 - Add a request ID early; it will make troubleshooting multi-step actions substantially easier.
 - Keep technical application errors in server error logs, while the audit log stores a safe operational summary and correlation ID.
+
+## Readable viewer — 15 December 2026
+
+The viewer now combines the former Record/Settings tab columns into Area and
+ID / section: User / 232, Person / 710, Horse / 40, or Settings / Purchasing.
+Area has a selection filter and ID / section has a text filter. Existing section
+filter URLs are retained. Action filters retain stable stored action keys while
+showing readable labels. Summaries show up to three recorded field changes,
+with full before/after details available on expansion. Non-settings details use
+labelled values instead of raw JSON. Unknown keys retain readable fallbacks.
+Purchasing entries describe pausing/reopening, format pause timestamps as UK
+local dates, and show accumulated pause duration in hours/minutes/seconds.
+Switches show On/Off. Secrets remain redacted before summaries and details.
+Times omit GMT/BST suffixes but retain historical Europe/London conversion;
+this viewer-specific display is an exception to the normal admin datetime style.
+
+This changes presentation only: it adds no audit coverage, reconstructs no
+missing history and does not change existing audit rows. Older actor identities
+without snapshots still depend on current user details or fall back to user ID.
+The existing temporary-table audit test covers labels, record/area filters,
+redaction, old events, local summer/winter times and role restrictions.
+
+Audit header dropdown/date filters submit on change using the standard admin
+filter-row behaviour; text searches submit after the shared delay. Apply filters
+and Clear All are visible above the table. New filter requests start at page one.
+Expanded details occupy a separate sub-row directly beneath their parent entry,
+spanning every column, with full-width before/after comparisons. Each entry has
+an independent Show details / Hide details button with aria-expanded/controls.
+Isolated browser checks verified auto-submit and full-width expansion/collapse
+at desktop and mobile sizes; temporary-table viewer regressions also pass.
