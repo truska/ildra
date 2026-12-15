@@ -3821,15 +3821,17 @@ function fetchHorseForUserById(?PDO $pdo, int $ownerUserId, int $horseId): ?arra
     return $row ?: null;
 }
 
-function savePersonForUser(?PDO $pdo, int $ownerUserId, array $data, array &$alerts, ?int $personId = null): ?int
+function savePersonForUser(?PDO $pdo, int $ownerUserId, array $data, array &$alerts, ?int $personId = null, bool $schemaPrepared = false): ?int
 {
     $data=normalise_postcode_fields($data);
     if (!$pdo || $ownerUserId <= 0) {
         $alerts[] = ['type' => 'danger', 'message' => 'Login required.'];
         return null;
     }
-    ensureMembershipTables($pdo);
-    if (function_exists('ensureEmailCampaignTables')) ensureEmailCampaignTables($pdo);
+    if (!$schemaPrepared) {
+        ensureMembershipTables($pdo);
+        if (function_exists('ensureEmailCampaignTables')) ensureEmailCampaignTables($pdo);
+    }
 
     $firstName = trim((string)($data['first_name'] ?? ''));
     $lastName = trim((string)($data['last_name'] ?? ''));

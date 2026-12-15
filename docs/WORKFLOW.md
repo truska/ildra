@@ -1520,3 +1520,31 @@ Still to Onboard means an unfinished, non-declined enrolment. Cancelled or
 expired invitations remain unfinished. This temporary distinction relies on
 the confirmed live rollout state: all imported accounts have been invited.
 Uninvited imports in another environment would be counted as new joins.
+
+## Confirm related account email changes — 15 December 2026
+
+Changing a login email or a nonblank Person contact email on `/account` opens
+one confirmation modal before saving any submitted details. The server retains
+proposed fields, old/new addresses and candidate IDs for 15 minutes, bound to
+the acting account and a random offer token. Passwords are never retained.
+Cancel saves nothing. Save original change only, selected updates and Update all
+commit the original form and chosen email updates in one transaction.
+Login-to-People matches only active People owned by the account, using trimmed,
+case-insensitive old emails; shared/other-owned/archived People are excluded.
+The reverse direction offers only the same account's matching active, unprotected
+login, requiring its current password and enforcing login email uniqueness.
+Additional records retain their notification preferences. The original form's
+other submitted details/preferences save normally on confirmation.
+Stale original/matching records or validation failures roll back all changes.
+The existing save helpers accept a schema-prepared flag so their DDL preparation
+runs before this transaction, never inside it. No database migration is needed.
+
+`php scripts/tests/account_email_changes.php` uses empty temporary users/people
+tables and verifies preview without writes, ownership, selected/all updates,
+expiry/tokens, transaction rollback, stale matches, reverse password/duplicate
+and protected-login checks. No real records or emails are changed by this test.
+
+`php scripts/tests/account_email_changes.php /tmp/ildra-email-change-modal.html`
+then `node scripts/tests/account_email_changes.cjs /tmp/ildra-email-change-modal.html`
+checks the actual modal at desktop/mobile widths, selected/all/cancel submissions
+and horizontal overflow with network requests blocked and local pinned Bootstrap.

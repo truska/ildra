@@ -1238,14 +1238,14 @@ function resetUserPassword(?PDO $pdo, int $userId, string $password, array &$ale
     }
 }
 
-function updateOwnUserDetails(?PDO $pdo, int $userId, array $data, array &$alerts): ?array
+function updateOwnUserDetails(?PDO $pdo, int $userId, array $data, array &$alerts, bool $schemaPrepared = false): ?array
 {
     if (!$pdo || $userId <= 0) {
         $alerts[] = ['type' => 'danger', 'message' => 'Database unavailable.'];
         return null;
     }
 
-    if (function_exists('ensureEmailCampaignTables')) ensureEmailCampaignTables($pdo);
+    if (!$schemaPrepared && function_exists('ensureEmailCampaignTables')) ensureEmailCampaignTables($pdo);
     $firstName = trim((string)($data['first_name'] ?? ''));
     $lastName = trim((string)($data['last_name'] ?? ''));
     $email = strtolower(trim((string)($data['email'] ?? '')));

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/account_email_changes.php';
 
 // Return the invited pilot here after ordinary password/authenticator sign-in.
 if ($currentUser && $pdo && !isset($_GET['logout']) && !isset($_GET['reset'])
@@ -301,8 +302,64 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
     } elseif ($isLoggedIn) {
         $userId = (int)($currentUser['id'] ?? 0);
-        if ($action === 'save_user_details') {
+        if ($action === 'email_change_followup') {
+            $pending = $_SESSION['account_email_change'] ?? [];
+            try {
+                if (($pending['user_id'] ?? 0) !== $userId || ($pending['expires'] ?? 0) < time() || !hash_equals((string)($pending['token'] ?? ''), (string)($_POST['email_change_token'] ?? ''))) {
+                    throw new RuntimeException('This email change offer has expired. Please enter your change again.');
+                }
+                if (!in_array($_POST['email_change_choice'] ?? '', ['cancel','original','selected','all'], true)) throw new RuntimeException('Choose how to save the email change.');
+                if (($_POST['email_change_choice'] ?? '') === 'cancel') {
+                    unset($_SESSION['account_email_change']);
+                    $_SESSION['flash_success'] = 'Email change cancelled. No changes were saved.';
+                } else {
+                    // Schema preparation must precede the atomic primary/follow-up save.
+                    ensureMembershipTables($pdo);
+                    ensureEmailCampaignTables($pdo);
+                    $pdo->beginTransaction();
+                    $table = $pending['direction'] === 'people' ? 'users' : 'people';
+                    $ownershipClause = $table === 'people' ? ' AND owner_user_id=? AND is_archived=0' : ' AND id=? AND is_archived=0';
+                    $check = $pdo->prepare("SELECT email FROM $table WHERE id=?$ownershipClause FOR UPDATE");
+                    $check->execute([$pending['primary_id'], $userId]);
+                    if (strtolower(trim((string)$check->fetchColumn())) !== $pending['old']) throw new RuntimeException('The original email has changed. Cancel and review the record before trying again.');
+                    $details = $pending['data'];
+                    $details['current_password'] = (string)($_POST['current_password'] ?? '');
+                    $saveAlerts = [];
+                    if ($pending['direction'] === 'people') {
+                        $updated = updateOwnUserDetails($pdo, $userId, $details, $saveAlerts, true);
+                        if (!$updated) throw new RuntimeException(implode(' ', array_column($saveAlerts, 'message')));
+                    } else {
+                        $saved = savePersonForUser($pdo, $userId, $details, $saveAlerts, $pending['primary_id'], true);
+                        $blocking = array_filter($saveAlerts, static fn($a) => empty($a['non_blocking']));
+                        if (!$saved || $blocking) throw new RuntimeException(implode(' ', array_column($saveAlerts, 'message')));
+                    }
+                    $count = 0;
+                    if (($_POST['email_change_choice'] ?? '') !== 'original') {
+                        $count = accountEmailChangeApply($pdo, $userId, $pending, $_POST);
+                    }
+                    $pdo->commit();
+                    if ($pending['direction'] === 'people') $_SESSION['user'] = array_merge($_SESSION['user'], $updated);
+                    elseif ($count) $_SESSION['user']['email'] = $pending['new'];
+                    unset($_SESSION['account_email_change']);
+                    $_SESSION['flash_success'] = 'Email change saved. ' . $count . ' additional email address(es) updated.';
+                }
+                header('Location: ' . $basePath . '/account?view=' . ($pending['direction'] === 'people' ? 'my-account' : 'people'));
+                exit;
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                $alerts[] = ['type'=>'danger', 'message'=>$e instanceof PDOException ? 'No changes were saved. Please review the email addresses and try again.' : $e->getMessage()];
+            }
+        } elseif ($action === 'save_user_details') {
             $accountView = 'my-account';
+            $requestedEmail = strtolower(trim((string)($_POST['email'] ?? '')));
+            if (filter_var($requestedEmail, FILTER_VALIDATE_EMAIL) && strcasecmp(trim((string)$currentUser['email']), $requestedEmail) !== 0) {
+                $pending = accountEmailChangePrompt($pdo, $userId, (string)$currentUser['email'], $requestedEmail, 'people');
+                $pending['primary_id'] = $userId;
+                $pending['data'] = array_intersect_key($_POST, array_flip(['first_name','last_name','email','ride_notice_opt_in']));
+                $_SESSION['account_email_change'] = $pending;
+                header('Location: ' . $basePath . '/account?view=my-account');
+                exit;
+            }
             $updatedDetails = updateOwnUserDetails($pdo, $userId, $_POST, $alerts);
             if ($updatedDetails && !$alerts) {
                 $_SESSION['user'] = array_merge($_SESSION['user'] ?? [], $updatedDetails);
@@ -337,6 +394,18 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             }
         } elseif ($action === 'save_person') {
             $personId = (int)($_POST['person_id'] ?? 0);
+            $oldPersonQuery = $pdo->prepare('SELECT email FROM people WHERE id=? AND owner_user_id=? AND is_archived=0');
+            $oldPersonQuery->execute([$personId, $userId]);
+            $oldPersonEmail = (string)($oldPersonQuery->fetchColumn() ?: '');
+            $requestedEmail = strtolower(trim((string)($_POST['email'] ?? '')));
+            if ($oldPersonEmail !== '' && filter_var($requestedEmail, FILTER_VALIDATE_EMAIL) && strcasecmp(trim($oldPersonEmail), $requestedEmail) !== 0) {
+                $pending = accountEmailChangePrompt($pdo, $userId, $oldPersonEmail, $requestedEmail, 'login');
+                $pending['primary_id'] = $personId;
+                $pending['data'] = array_intersect_key($_POST, array_flip(['first_name','last_name','email','dob','ride_notice_opt_in','phone','address','postcode','junior_or_senior','qualification_id','emergency_contact_name','emergency_contact_phone','require_contact_details','junior_senior_auto_corrected']));
+                $_SESSION['account_email_change'] = $pending;
+                header('Location: ' . $basePath . '/account?view=people');
+                exit;
+            }
             $savedId = savePersonForUser($pdo, $userId, $_POST, $alerts, $personId > 0 ? $personId : null);
             if ($promptPerson && $personId === (int)$promptPerson['id']) $promptPerson = array_merge($promptPerson, $_POST);
             foreach ($alerts as $personAlert) {
@@ -1079,9 +1148,7 @@ $accountIntroAutoOpen = false;
                                             <input class="form-control" type="email" id="user_email" name="email" value="<?php echo h((string)($_POST['email'] ?? $currentUser['email'] ?? '')); ?>" autocomplete="email" required>
                                         </div>
                                         <div class="col-md-5">
-                                            <label class="form-label" for="details_current_password">Current password</label>
-                                            <input class="form-control" type="password" id="details_current_password" name="current_password" autocomplete="current-password">
-                                            <div class="form-text">Required only when changing your email.</div>
+                                            <div class="form-text mt-4">Changing your login email opens a confirmation with matching People. Your current password will be requested there.</div>
                                         </div>
                                         <div class="col-12">
                                             <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="user_ride_notice" name="ride_notice_opt_in" value="1" <?php echo !empty(($action ?? '') === 'save_user_details' ? ($_POST['ride_notice_opt_in'] ?? 0) : ($currentUser['ride_notice_opt_in'] ?? 0)) ? 'checked' : ''; ?>><label class="form-check-label" for="user_ride_notice">Ride Reminders and Updates</label></div>
@@ -2283,6 +2350,7 @@ $accountIntroAutoOpen = false;
         </div>
     <?php endif; ?>
 
+    <?php include __DIR__ . '/views/account_email_change.php'; ?>
     <?php include __DIR__ . '/views/footer.php'; ?>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2441,6 +2509,9 @@ $accountIntroAutoOpen = false;
             new bootstrap.Modal(horseEditorModalEl).show();
         }
         <?php endif; ?>
+        <?php if (!empty($emailChangePrompt)): ?>
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('accountEmailChangeModal')).show();
+        <?php else: ?>
         <?php if ($showOnboardingWelcome): ?>
         bootstrap.Modal.getOrCreateInstance(document.getElementById('onboardingAccountWelcomeModal')).show();
         <?php if ($promptPerson) $_SESSION['prompt_person_completion'] = (int)$promptPerson['id']; ?>
@@ -2461,6 +2532,7 @@ $accountIntroAutoOpen = false;
             const personModal = new bootstrap.Modal(personModalEl);
             personModal.show();
         }
+        <?php endif; ?>
         <?php endif; ?>
     </script>
     <?php render_password_reveal_assets(); ?>
