@@ -755,3 +755,13 @@ pause the run. Manager notification, evidence resolution and reviewed fresh-link
 retries are separate durable operations. Existing paused/needs-review runs require
 explicit revalidation before pending delivery resumes; deployment does not start
 a real run or resend attempted invitations.
+
+
+## Recovery/login completion — 19 December 2026
+
+ONBOARDING_RECOVERY_COMPLETION.md supersedes the earlier names-only recovery step.
+A successful password reset already signs the account in and now completes its
+unfinished onboarding. Optional/record-detail confirmations are not fabricated.
+Unused links and pending reminders stop; completed accounts are hidden from the
+onboarding picker by default. The normal invitation route remains for accounts
+that use it. Retrospective live completion uses the separate reviewed/backup CLI.

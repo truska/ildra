@@ -26,6 +26,7 @@ function ensureMigrationTables(PDO $pdo): void
     ensureHorseLogbookTables($pdo);
     ensureRecordNotesTables($pdo);
     $pdo->exec("INSERT IGNORE INTO migration_campaigns (id,body_html) VALUES (1,'')");
+    ensureOnboardingRecoveryColumns($pdo);
 }
 
 function migrationAvailable(PDO $pdo): bool
@@ -689,7 +690,7 @@ function migrationResetOnboarding(PDO $pdo, array $actor, int $uid, int $expecte
         if ((int)$person['id']!==$expectedPersonId) throw new RuntimeException('The Person mapping changed. Reload before resetting onboarding.');
         $before=migrationState($pdo,$uid,true);$delivery=migrationDeliveryCounts($pdo,$uid);
         $pdo->prepare('INSERT IGNORE INTO migration_enrolments(user_id,person_id) VALUES (?,?)')->execute([$uid,(int)$person['id']]);
-        $pdo->prepare("UPDATE migration_enrolments SET person_id=?,current_step='restart',password_setup_required=1,started_at=NULL,password_set_at=NULL,user_confirmed_at=NULL,person_confirmed_at=NULL,user_preferences_json=NULL,person_preferences_json=NULL,horses_status='pending',shares_status='deferred',completed_at=NULL WHERE user_id=?")->execute([(int)$person['id'],$uid]);
+        $pdo->prepare("UPDATE migration_enrolments SET person_id=?,current_step='restart',password_setup_required=1,started_at=NULL,password_set_at=NULL,password_recovered_at=NULL,completion_method=NULL,user_confirmed_at=NULL,person_confirmed_at=NULL,user_preferences_json=NULL,person_preferences_json=NULL,horses_status='pending',shares_status='deferred',completed_at=NULL WHERE user_id=?")->execute([(int)$person['id'],$uid]);
         foreach(['migration_horse_reviews','migration_horse_choices'] as $table)$pdo->prepare("DELETE FROM `$table` WHERE user_id=?")->execute([$uid]);
         // Keep historical sends. Old uncertain/pending links are explicitly retired
         // by this confirmed rehearsal reset; delivery details remain in Email history.

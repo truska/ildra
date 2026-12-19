@@ -32,6 +32,7 @@ Current session handover: [private security review notes](../../private/handover
 - [SOURCE_DATA.md](SOURCE_DATA.md): where to upload source data and how to prepare future imports.
 - [Manual logbook requests](LOGBOOK_REQUESTS.md): screenshot/print reports, explicit Requested confirmation, duplicate prevention and saved reprints.
 - [Migration Management](MIGRATION_MANAGEMENT.md): read-only account migration progress/invitation monitoring, header filters and deployment.
+- [Onboarding through password recovery](ONBOARDING_RECOVERY_COMPLETION.md): verified recovery/login completion and reviewed retrospective live reconciliation.
 - [Account migration pilot](ACCOUNT_MIGRATION_PILOT.md): development-only selected/unsent invitations, user/person onboarding, per-horse logbook choices, Shares placeholder, closure and internal notes.
 - [Account migration and first login plan](plans/ACCOUNT_MIGRATION_AND_FIRST_LOGIN_PLAN.md): proposed exports, sharing, activation and guided setup.
 - [SESSION_CHANGELOG_2026-08-05.md](SESSION_CHANGELOG_2026-08-05.md): historical implementation notes.

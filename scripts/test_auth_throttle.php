@@ -76,6 +76,7 @@ try {
     $hash=password_hash('correct test password',PASSWORD_BCRYPT,['cost'=>12]);
     $secret='JBSWY3DPEHPK3PXP';
     foreach([$pdo,$pdo2] as $connection) {
+        foreach(explode(';',file_get_contents(dirname(__DIR__).'/migrations/2026-11-17-account-migration-pilot.sql')) as $sql)if(trim($sql)!=='')$connection->exec(str_replace('CREATE TABLE IF NOT EXISTS','CREATE TEMPORARY TABLE IF NOT EXISTS',$sql));
         $connection->exec("CREATE TEMPORARY TABLE roles(id INT PRIMARY KEY,name VARCHAR(30),level INT)");
         $connection->exec("INSERT INTO roles VALUES(1,'user',1)");
         $connection->exec("CREATE TEMPORARY TABLE users(id INT PRIMARY KEY,email VARCHAR(255),password_hash VARCHAR(255),role_id INT,first_name VARCHAR(80),last_name VARCHAR(80),is_archived TINYINT DEFAULT 0,auth_app_secret VARCHAR(64),auth_app_enabled TINYINT DEFAULT 1,auth_app_confirmed_at DATETIME NULL,last_login_at DATETIME NULL,updated_at DATETIME NULL)");

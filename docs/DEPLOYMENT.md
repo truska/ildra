@@ -617,3 +617,19 @@ readability (normally 664), existing cron path/Jailkit mapping and manager email
 configuration. Do not run a sender or real campaign/manager test as a smoke test;
 keep existing paused/needs-review runs unchanged pending operator review. All
 reusable corrections originate on development, then commit/push and ff-only pull.
+
+
+## Password recovery counts as onboarding — 19 December 2026
+
+See ONBOARDING_RECOVERY_COMPLETION.md. Pull the reviewed development commit with
+`git pull --ff-only` after destination backups. Deploy auth.php, onboarding_recovery.php,
+account_migration.php, updated login/setup guidance and the onboarding picker
+alongside the additive migration. New login/reset helpers prepare nullable recovery/
+completion markers before transactions. Verify served readability (664).
+
+Retrospective live updates are separate: run
+`php scripts/reconcile_recovered_onboarding.php` for preview, then use its exact
+root/database/hash and `COMPLETE RECOVERED ONBOARDING` confirmation on --apply.
+It saves private before-images and changes only supported candidates; ambiguous
+histories remain untouched. Do not run an invitation worker or send live email as
+verification. Reusable corrections belong on development, never directly on live.

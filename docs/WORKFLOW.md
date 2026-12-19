@@ -1660,3 +1660,20 @@ restart recipient delivery. The existing cron dispatches summaries; report views
 and the pinned CLI-only schema preparer send nothing. See the linked document for
 schema files, manager destination fallback, isolated tests and backed-up ff-only
 live deployment. No live campaign or manager email was sent during development.
+
+
+## Onboard through password recovery and login — 19 December 2026
+
+See ONBOARDING_RECOVERY_COMPLETION.md. A successful Forgot password reset and
+verified sign-in now complete an existing unfinished onboarding enrolment, without
+requiring the old invitation flow. Reset requests, failed resets and ordinary
+logins without recovery proof do not complete it. Pending reminders stop, unused
+setup links are revoked, and the default onboarding picker hides completed users.
+Account/Person/horse details are retained without inventing confirmations.
+
+The CLI-only reconcile_recovered_onboarding.php defaults to a read-only preview.
+Its pinned/hash-reviewed apply locks/rechecks candidates, writes a private
+mode-600 before-image and transactionally completes only supported recovered-login
+histories. Ambiguous records remain for review. Live must pull the development
+commit and run its own preview/apply after backup; no real live data or emails
+are touched by the development tests. See the linked document for commands.

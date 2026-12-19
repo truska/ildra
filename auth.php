@@ -6,6 +6,7 @@ require_once __DIR__ . '/user_protection.php';
 require_once __DIR__ . '/auth_throttle.php';
 require_once __DIR__ . '/auth_sessions.php';
 require_once __DIR__ . '/auth_app_security.php';
+require_once __DIR__ . '/onboarding_recovery.php';
 
 /** Exact approved authorities and fixed email-link origins. Remove staging here when retired. */
 function authEmailOrigins(): array
@@ -555,7 +556,7 @@ function handlePasswordReset(?PDO $pdo, array &$alerts, ?string &$successMessage
         $alerts[] = ['type' => 'danger', 'field' => 'confirm_password', 'message' => 'Password confirmation does not match.'];
         return null;
     }
-    ensureAuthTables($pdo);ensurePasswordResetTable($pdo);
+    ensureAuthTables($pdo);ensurePasswordResetTable($pdo);ensureOnboardingRecoveryColumns($pdo);
     try {
         $pdo->beginTransaction();
         $userId=consumePasswordResetToken($pdo,$token);
@@ -807,7 +808,7 @@ function authOnboardingPasswordRecovered(PDO $pdo, int $uid): void
     try{
         $s=$pdo->prepare("SELECT user_id FROM migration_enrolments WHERE user_id=? AND completed_at IS NULL AND current_step<>'declined'".($pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='sqlite'?'':' FOR UPDATE'));$s->execute([$uid]);if(!$s->fetchColumn())return;
     }catch(PDOException $e){if(in_array((string)$e->getCode(),['42S02','42P01'],true)||str_contains($e->getMessage(),'no such table: migration_enrolments'))return;throw $e;}
-    $pdo->prepare("UPDATE migration_enrolments SET current_step='user',password_setup_required=0,password_set_at=NOW(),started_at=COALESCE(started_at,NOW()) WHERE user_id=?")->execute([$uid]);
+    $pdo->prepare("UPDATE migration_enrolments SET current_step='user',password_setup_required=0,password_set_at=NOW(),password_recovered_at=NOW(),started_at=COALESCE(started_at,NOW()) WHERE user_id=?")->execute([$uid]);
 }
 
 function loginMethodState(?PDO $pdo, string $email, array $siteSettings): array
@@ -835,6 +836,7 @@ function currentLoginEmail(): string
 
 function finishUserLogin(PDO $pdo, array $user, array $siteSettings, bool $rememberMe, ?string &$successMessage): array
 {
+    ensureOnboardingRecoveryColumns($pdo);
     session_regenerate_id(true);
     $_SESSION['legacy_balance_login_check'] = true;
     authBindCredentialSession((int)$user['id'], (string)$user['password_hash']);
@@ -847,8 +849,13 @@ function finishUserLogin(PDO $pdo, array $user, array $siteSettings, bool $remem
         'last_name' => $user['last_name'] ?? '',
     ];
     unset($_SESSION['login_email']);
-    $updateStmt = $pdo->prepare("UPDATE users SET last_login_at = NOW(), updated_at = NOW() WHERE id = :id");
-    $updateStmt->execute([':id' => $_SESSION['user']['id']]);
+    $pdo->beginTransaction();
+    try {
+        $updateStmt = $pdo->prepare("UPDATE users SET last_login_at = NOW(), updated_at = NOW() WHERE id = :id");
+        $updateStmt->execute([':id' => $_SESSION['user']['id']]);
+        onboardingRecoveryFinishLogin($pdo,(int)$user['id']);
+        $pdo->commit();
+    } catch (Throwable $e) { if($pdo->inTransaction())$pdo->rollBack();throw $e; }
     if ($rememberMe) {
         $ttlSeconds = (int)($siteSettings['remember_me_ttl_seconds'] ?? (30 * 86400));
         issueRememberMeToken($pdo, (int)$_SESSION['user']['id'], $ttlSeconds, (string)$user['password_hash']);

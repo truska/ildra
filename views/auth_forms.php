@@ -61,7 +61,7 @@
                 <a class="btn btn-outline-secondary btn-sm auth-link-btn" href="<?php echo h($basePath); ?>/account">Back</a>
             </div>
         </div>
-        <?php if($onboardingLoginPending): ?><div class="alert alert-info">Your account setup is not complete. Please use <strong>Reset password</strong> to choose your password. You do not need your old password. After resetting it, confirm your login details to finish setup.</div><a class="btn btn-success btn-lg w-100 mb-3" href="<?= h($basePath) ?>/account?auth=forgot&amp;email=<?= h(rawurlencode($loginEmailValue)) ?>">Reset password</a><?php endif; ?>
+        <?php if($onboardingLoginPending): ?><div class="alert alert-info">Your account setup is not complete. Please use <strong>Reset password</strong> to choose your password. You do not need your old password. A successful password reset signs you in and completes your onboarding.</div><a class="btn btn-success btn-lg w-100 mb-3" href="<?= h($basePath) ?>/account?auth=forgot&amp;email=<?= h(rawurlencode($loginEmailValue)) ?>">Reset password</a><?php endif; ?>
         <form method="POST" novalidate>
             <input type="hidden" name="action" value="login">
             <input type="hidden" name="email" value="<?php echo h($loginEmailValue); ?>">

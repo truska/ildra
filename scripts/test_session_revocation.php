@@ -42,6 +42,8 @@ $pdo=new RevocationTestPDO($db);
 $pdo->exec('CREATE TEMPORARY TABLE roles(id INT PRIMARY KEY,name VARCHAR(30),level INT)');
 $pdo->exec("INSERT INTO roles VALUES(1,'user',1),(2,'admin',5)");
 $pdo->exec('CREATE TEMPORARY TABLE users(id INT PRIMARY KEY,email VARCHAR(255),password_hash VARCHAR(255),is_archived TINYINT DEFAULT 0,is_protected TINYINT DEFAULT 0,role_id INT,first_name VARCHAR(60),last_name VARCHAR(60),last_login_at DATETIME NULL,updated_at DATETIME NULL) ENGINE=InnoDB');
+// Keep optional onboarding hooks isolated from installed enrolment data.
+foreach(explode(';',file_get_contents(dirname(__DIR__).'/migrations/2026-11-17-account-migration-pilot.sql')) as $sql)if(trim($sql)!=='')$pdo->exec(str_replace('CREATE TABLE IF NOT EXISTS','CREATE TEMPORARY TABLE IF NOT EXISTS',$sql));
 $oldHash=password_hash('old password 123',PASSWORD_DEFAULT);
 $pdo->prepare("INSERT INTO users(id,email,password_hash,role_id) VALUES(1,'user1@example.invalid',?,1),(2,'user2@example.invalid',?,2)")->execute([$oldHash,password_hash('admin password 123',PASSWORD_DEFAULT)]);
 ensureAuthTables($pdo);ensurePasswordResetTable($pdo);

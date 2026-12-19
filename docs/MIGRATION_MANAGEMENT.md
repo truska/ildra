@@ -86,3 +86,12 @@ If tables are missing, the page shows a warning instead of presenting missing
 records as a genuine empty population. No source fixes should be made directly
 on the destination. Viewing/filtering the page sends nothing and changes no
 migration data; use read-only checks after deployment.
+
+
+## Password recovery completion — 19 December 2026
+
+Successful password recovery followed by verified login now counts as completed
+onboarding. See ONBOARDING_RECOVERY_COMPLETION.md for the new explicit evidence and
+reviewed retrospective live reconciliation. This supersedes the older statement
+that login is never used for completion: an ordinary login alone still does not
+qualify. This management page remains read-only and uses stored completed_at.
