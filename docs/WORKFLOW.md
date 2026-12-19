@@ -1599,3 +1599,30 @@ redirects. `node scripts/tests/entry_credits.cjs /tmp/ildra-entry-credit.html`
 checks popup details, partial amount, cancel/submission and desktop/mobile layout
 with network blocked and local pinned Bootstrap. No real credit, payment request,
 Stripe session or email is created by these checks.
+
+
+## Record new and renewal logbook purchases — 19 December 2026
+
+Newly completed logbook purchases persist `purchase_kind` (`new` or `renewal`)
+on `horse_logbook_purchases`. An earlier valid year for the same horse, including
+imported or expired history and gaps in renewal, makes the purchase a renewal.
+No earlier year makes it new; a horse number alone is not used as proof of history.
+Classification is computed server-side under the horse lock and saved in the same
+transaction as the annual entitlement, for card, credit-only and shared helper
+purchases. Later history changes do not change this recorded value.
+
+Admin → Horses adds a sortable/filterable New / Renewal column immediately after
+Logbook year, showing the classification of that same latest annual record.
+Existing/imported rows remain NULL and show Not recorded; horses without a
+logbook show a dash. No historical classifications are guessed or backfilled.
+Missing historical data can therefore still cause a future purchase to be New;
+the recorded value reflects the history available at purchase time.
+
+`ensureHorseLogbookTables()` prepares the nullable column outside transactions;
+`migrations/2026-12-19-logbook-purchase-kind.sql` is the manual equivalent.
+Checks: `php scripts/tests/logbook_product.php`,
+`php scripts/tests/durable_checkout.php`,
+`php scripts/tests/durable_checkout_concurrency.php` and
+`php scripts/tests/horse_purchase_kind.php`. Database checks use isolated fixtures,
+mocked Stripe/mail and no real purchases. The actual Horses controller fixture
+checks column order, latest-year alignment, unknown/absent records and filters.

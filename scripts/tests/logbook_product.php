@@ -42,9 +42,11 @@ if ((int)$pdo->query('SELECT valid_year FROM horse_logbook_purchases')->fetchCol
     throw new RuntimeException('Incorrect purchase year.');
 }
 if ((int)$pdo->query('SELECT logbook_number FROM horses WHERE id=999999')->fetchColumn() !== 1001) throw new RuntimeException('First number must be 1001.');
+if ($pdo->query('SELECT purchase_kind FROM horse_logbook_purchases WHERE horse_id=999999')->fetchColumn() !== 'new') throw new RuntimeException('First logbook not classified new.');
 // Simulate a gap in annual renewals, retaining the permanent horse number.
 $pdo->exec('UPDATE horse_logbook_purchases SET valid_year=valid_year-3');
 if (!saveHorseLogbookPurchase($pdo, $purchase, $alerts)) throw new RuntimeException('Renewal failed.');
+if ($pdo->query('SELECT purchase_kind FROM horse_logbook_purchases WHERE horse_id=999999 ORDER BY valid_year DESC LIMIT 1')->fetchColumn() !== 'renewal') throw new RuntimeException('Renewal after a gap not recorded.');
 if ((int)$pdo->query('SELECT logbook_number FROM horses WHERE id=999999')->fetchColumn() !== 1001) throw new RuntimeException('Renewal changed number.');
 if (!saveHorseLogbookPurchase($pdo, array_replace($purchase,['horse_id'=>999998]), $alerts)) throw new RuntimeException('Second horse failed.');
 if ((int)$pdo->query('SELECT logbook_number FROM horses WHERE id=999998')->fetchColumn() !== 1002) throw new RuntimeException('Second number incorrect.');
@@ -59,6 +61,16 @@ if (!saveHorseLogbookPurchase($pdo, array_replace($purchase,['horse_id'=>999998]
 $pdo->rollBack();
 if ((int)$pdo->query('SELECT logbook_number FROM horses WHERE id=999998')->fetchColumn() !== 1002) throw new RuntimeException('Rollback lost number.');
 echo "Permanent numbers, renewal after a gap, sequential allocation and rollback: passed\n";
+// Imported/older rows lack a purchase-time classification but still establish renewal history.
+$pdo->exec('DELETE FROM horse_logbook_purchases WHERE horse_id=999998');
+$pdo->prepare("INSERT INTO horse_logbook_purchases(horse_id,logbook_type_id,valid_year,amount,status) VALUES(999998,0,?,0,'expired')")->execute([$year-4]);
+$alerts=[];
+if (!saveHorseLogbookPurchase($pdo,array_replace($purchase,['horse_id'=>999998]),$alerts)) throw new RuntimeException('Imported renewal failed.');
+if ($pdo->query('SELECT purchase_kind FROM horse_logbook_purchases WHERE horse_id=999998 ORDER BY valid_year DESC LIMIT 1')->fetchColumn() !== 'renewal') throw new RuntimeException('Imported history ignored.');
+if ($pdo->query('SELECT purchase_kind FROM horse_logbook_purchases WHERE horse_id=999998 ORDER BY valid_year LIMIT 1')->fetchColumn() !== null) throw new RuntimeException('Historical record was backfilled.');
+if (horseLogbookPurchaseKind($pdo,999998,$year-5)!=='new') throw new RuntimeException('Later years incorrectly establish earlier renewal.');
+echo "Stored new/renewal, imported history, gaps and unchanged historical classification: passed\n";
+
 $alerts = [];
 if (saveHorseLogbookPurchase($pdo, array_replace($purchase, ['valid_year' => $year - 1]), $alerts)) {
     throw new RuntimeException('Wrong purchase year accepted.');

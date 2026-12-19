@@ -4976,6 +4976,7 @@ function ensureHorseLogbookTables(?PDO $pdo): void
             horse_id INT UNSIGNED NOT NULL,
             logbook_type_id INT UNSIGNED NOT NULL,
             valid_year SMALLINT UNSIGNED NOT NULL,
+            purchase_kind VARCHAR(10) DEFAULT NULL,
             amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
             status VARCHAR(20) NOT NULL DEFAULT 'active',
             purchased_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -4989,6 +4990,9 @@ function ensureHorseLogbookTables(?PDO $pdo): void
             UNIQUE KEY uniq_horse_logbook_year (horse_id, valid_year)
         ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
     ");
+    if (!$pdo->query("SHOW COLUMNS FROM horse_logbook_purchases LIKE 'purchase_kind'")->fetch()) {
+        $pdo->exec("ALTER TABLE horse_logbook_purchases ADD COLUMN IF NOT EXISTS purchase_kind VARCHAR(10) DEFAULT NULL AFTER valid_year");
+    }
     // Seed a default logbook type if none exists.
     try {
         $count = (int)$pdo->query("SELECT COUNT(*) FROM horse_logbook_types")->fetchColumn();
@@ -5092,6 +5096,14 @@ function horse_logbook_renewal_state(array $logbooks, array $settings = [], ?Dat
     return ['class'=>'text-danger','icon'=>'fa-solid fa-circle-xmark','label'=>'No logbook','title'=>'No logbook has been purchased for ' . $requiredYear . '.','action_label'=>$actionLabel,'action_enabled'=>true,'action_title'=>'Buy the ' . $requiredYear . ' logbook.'];
 }
 
+/** Call while holding the horse lock, before inserting the annual purchase. */
+function horseLogbookPurchaseKind(PDO $pdo, int $horseId, int $validYear): string
+{
+    $previous = $pdo->prepare('SELECT id FROM horse_logbook_purchases WHERE horse_id=? AND valid_year<? LIMIT 1 FOR UPDATE');
+    $previous->execute([$horseId, $validYear]);
+    return $previous->fetchColumn() !== false ? 'renewal' : 'new';
+}
+
 function saveHorseLogbookPurchase(?PDO $pdo, array $data, array &$alerts): bool
 {
     if (!$pdo) {
@@ -5151,15 +5163,17 @@ function saveHorseLogbookPurchase(?PDO $pdo, array $data, array &$alerts): bool
             $alerts[] = ['type' => 'warning', 'message' => 'That horse already has a logbook for this year.'];
             return false;
         }
+        $purchaseKind = horseLogbookPurchaseKind($pdo, $horseId, $validYear);
         $stmt = $pdo->prepare("
-            INSERT INTO horse_logbook_purchases (purchased_by_user_id, horse_id, logbook_type_id, valid_year, amount, status, purchased_at, created_at, updated_at)
-            VALUES (:puid, :hid, :tid, :valid_year, :amount, :status, NOW(), NOW(), NOW())
+            INSERT INTO horse_logbook_purchases (purchased_by_user_id, horse_id, logbook_type_id, valid_year, purchase_kind, amount, status, purchased_at, created_at, updated_at)
+            VALUES (:puid, :hid, :tid, :valid_year, :purchase_kind, :amount, :status, NOW(), NOW(), NOW())
         ");
         $stmt->execute([
             ':puid' => $purchasedByUserId ?: null,
             ':hid' => $horseId,
             ':tid' => $typeId,
             ':valid_year' => $validYear,
+            ':purchase_kind' => $purchaseKind,
             ':amount' => $amount,
             ':status' => $status,
         ]);

@@ -43,6 +43,7 @@ if ($pdo) {
             h.logbook_number,
             u.email AS owner_email,
             (SELECT hlp.valid_year FROM horse_logbook_purchases hlp WHERE hlp.horse_id = h.id ORDER BY hlp.valid_year DESC, hlp.id DESC LIMIT 1) AS logbook_year,
+            (SELECT hlp.purchase_kind FROM horse_logbook_purchases hlp WHERE hlp.horse_id = h.id ORDER BY hlp.valid_year DESC, hlp.id DESC LIMIT 1) AS purchase_kind,
             (SELECT hlp.status FROM horse_logbook_purchases hlp WHERE hlp.horse_id = h.id ORDER BY hlp.valid_year DESC, hlp.id DESC LIMIT 1) AS logbook_status
         FROM horses h
         LEFT JOIN users u ON u.id = h.owner_user_id
@@ -67,6 +68,7 @@ $tableColumns = [
     'logbook_number'=>['label'=>'Logbook number','sortable'=>true,'compare'=>'number','filter'=>'text','placeholder'=>'Search number'],
     'logbook_status'=>['label'=>'Logbook status','sortable'=>true,'filter'=>'select','options'=>['active'=>'Active','pending'=>'Pending','expired'=>'Expired','none'=>'None'],'value'=>static fn(array $r):string=>(string)($r['logbook_status_display']??'none')],
     'logbook_year'=>['label'=>'Logbook year','sortable'=>true,'compare'=>'number','filter'=>'text','placeholder'=>'Search year'],
+    'purchase_kind'=>['label'=>'New / Renewal','sortable'=>true,'filter'=>'select','options'=>['new'=>'New','renewal'=>'Renewal','unknown'=>'Not recorded','none'=>'No logbook'],'value'=>static fn(array $r):string=>empty($r['logbook_year'])?'none':((string)($r['purchase_kind']??'')?:'unknown')],
     'owner'=>['label'=>'Owner (user)','sortable'=>true,'filter'=>'select','options'=>$ownerOptions,'value'=>static fn(array $r):string=>trim((string)($r['owner_email']??''))?:'__none__'],
     'year_of_birth'=>['label'=>'Year of birth','filter'=>'text','placeholder'=>'Search year'],
     'breed'=>['label'=>'Breed','sortable'=>true,'filter'=>'text','placeholder'=>'Search breed'],
@@ -114,6 +116,7 @@ admin_layout_start('Horses', 'horses');
                     <td class="text-muted small"><?php echo h($row['logbook_number'] ?? '—'); ?></td>
                     <td class="text-muted small text-capitalize"><?php echo h($logbookStatus); ?></td>
                     <td class="text-muted small"><?php echo h($logbookYear); ?></td>
+                    <td class="text-muted small"><?php echo h(empty($row['logbook_year']) ? '—' : (['new'=>'New','renewal'=>'Renewal'][$row['purchase_kind'] ?? ''] ?? 'Not recorded')); ?></td>
                     <td class="text-muted small"><?php echo admin_table_value($row['owner_email'] ?? '', 'email'); ?></td>
                     <td class="text-muted small"><?php echo h($yob); ?></td>
                     <td class="text-muted small"><?php echo h($breed); ?></td>
@@ -122,7 +125,7 @@ admin_layout_start('Horses', 'horses');
                 </tr>
             <?php endforeach; ?>
             <?php if (!$rows): ?>
-                <tr><td colspan="9" class="text-muted">No horses yet.</td></tr>
+                <tr><td colspan="10" class="text-muted">No horses yet.</td></tr>
             <?php endif; ?>
             </tbody>
         </table>

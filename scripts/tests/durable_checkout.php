@@ -122,6 +122,7 @@ durableCheck(basketCheckoutFulfil($pdo,$stripe,$sid,$api)['already_fulfilled'],'
 durableCheck((int)$pdo->query('SELECT COUNT(*) FROM bookings')->fetchColumn()===1 && (int)$pdo->query('SELECT COUNT(*) FROM booking_items')->fetchColumn()===3,'Exactly one mixed booking');
 durableCheck((int)$pdo->query('SELECT member_number FROM people WHERE id=900001')->fetchColumn()===1001,'Member numbered once');
 durableCheck((int)$pdo->query('SELECT logbook_number FROM horses WHERE id=900001')->fetchColumn()===1001,'Horse numbered once');
+durableCheck($pdo->query('SELECT purchase_kind FROM horse_logbook_purchases WHERE horse_id=900001')->fetchColumn()==='new','Card checkout records first logbook as new');
 durableCheck((float)$pdo->query('SELECT balance FROM user_credits WHERE user_id=900001')->fetchColumn()===0.0,'Stripe plus credit balance');
 durableCheck((int)$pdo->query('SELECT COUNT(*) FROM finance_transactions')->fetchColumn()===3,'Coupon discount, card receipt and checkout recorded once');
 $payment=basketCheckoutRow($pdo,"SELECT * FROM finance_transactions WHERE type='payment_stripe'");
@@ -180,4 +181,12 @@ $rejected=durableData([['price'=>2,'event_title'=>'Rejected Stripe create']],100
 $ref=$rejected['booking_ref'];
 durableReject(fn()=>durableStart($pdo,$stripe,$rejected,static fn()=>['ok'=>false,'status'=>400]),'Rejected Stripe create accepted');
 durableCheck(basketCheckoutRow($pdo,'SELECT state FROM basket_checkouts WHERE booking_ref=?',[$ref])['state']==='cancelled','Definitive rejection releases reservation');
+// Renew the same horse after a gap using credit-only fulfilment.
+$pdo->exec('UPDATE horse_logbook_purchases SET valid_year=valid_year-3 WHERE horse_id=900001');
+$pdo->exec('UPDATE user_credits SET balance=20 WHERE user_id=900001');
+$renewal=basketCheckoutCredit($pdo,$stripe,durableData([['booking_type'=>'horse_logbook','horse_id'=>900001,'logbook_type_id'=>$logbook,'logbook_year'=>$year,'price'=>10]],1000));
+durableCheck($pdo->query('SELECT purchase_kind FROM horse_logbook_purchases WHERE horse_id=900001 ORDER BY valid_year DESC LIMIT 1')->fetchColumn()==='renewal','Credit-only checkout records renewal after gap');
+// History changes after purchase do not relabel the saved classification.
+$pdo->exec('DELETE FROM horse_logbook_purchases WHERE horse_id=900001 AND valid_year<'.$year);
+durableCheck($pdo->query('SELECT purchase_kind FROM horse_logbook_purchases WHERE horse_id=900001')->fetchColumn()==='renewal','Saved classification changed with history');
 echo "Durable checkout passed: immutable snapshot, paid/amount/currency/mode/identity checks, sessionless mixed fulfilment, numbering, coupons/credit, rollback/retry, duplicates, fees, credit-only, outbox claims and expiry. Temporary tables; mocked Stripe/mail only.\n";

@@ -205,7 +205,10 @@ function basketCheckoutEntitlements(PDO $pdo,array $p): void
         if ($member) {
             $rights=$product['rights'];
             $pdo->prepare("INSERT INTO membership_purchases(purchased_by_user_id,member_id,membership_type_id,membership_year,amount,status,allows_ride_entries_snapshot,allows_competitive_rides_snapshot,has_voting_rights_snapshot,purchased_at) VALUES(?,?,?,?,?,'active',?,?,?,NOW())")->execute([$p['user_id'],$product['subject'],$product['type'],$product['year'],basketCheckoutPence($item['price'])/100,(int)!empty($rights['allows_ride_entries']),(int)!empty($rights['allows_competitive_rides']),(int)!empty($rights['has_voting_rights'])]);
-        } else $pdo->prepare("INSERT INTO horse_logbook_purchases(purchased_by_user_id,horse_id,logbook_type_id,valid_year,amount,status,purchased_at) VALUES(?,?,?,?,?,'active',NOW())")->execute([$p['user_id'],$product['subject'],$product['type'],$product['year'],basketCheckoutPence($item['price'])/100]);
+        } else {
+            $purchaseKind=horseLogbookPurchaseKind($pdo,$product['subject'],$product['year']);
+            $pdo->prepare("INSERT INTO horse_logbook_purchases(purchased_by_user_id,horse_id,logbook_type_id,valid_year,purchase_kind,amount,status,purchased_at) VALUES(?,?,?,?,?,?,'active',NOW())")->execute([$p['user_id'],$product['subject'],$product['type'],$product['year'],$purchaseKind,basketCheckoutPence($item['price'])/100]);
+        }
     }
 }
 
