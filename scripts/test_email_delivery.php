@@ -83,6 +83,8 @@ namespace DeliveryFixture {
         State::$sent = []; State::$log = [];
         return send_logged_email($pdo, 'recipient@example.test', 'Fixture', '<p>Fixture</p>', 'Fixture', $meta, [['filename' => 'fixture.txt', 'content' => 'fixture']], ['additional@example.test']);
     };
+    check($send(['kind'=>'campaign_completion','suppress_default_copies'=>true]),'Manager summary fixture failed');
+    check(State::$sent[0][4]===[] && State::$sent[0][5]===[],'Manager summary duplicated CC/BCC copies');
     foreach ([
         [[], 'Subject'],
         [['email_subject_suffix'=>''], 'Subject'],

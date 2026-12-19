@@ -21,18 +21,17 @@ either off prevents sending, without changing the occurrence's saved approval.
 The existing testing redirect and transport-specific routing still apply.
 
 The scheduler only creates future occurrences, never a backfill. Weekly delivery
-also refuses occurrences scheduled on an earlier UK calendar date, including
-unfinished batches from those dates. Historical rows are excluded from the due
-queue so they cannot crowd out current campaigns. It does not change or delete
-those historical rows. A normally due occurrence can start on its scheduled UK
-date and continue its pending batches that day; no already-attempted recipient
-is automatically resent.
+refuses unstarted occurrences scheduled on an earlier UK calendar date. Those
+historical rows are excluded from the due queue and are not changed or deleted.
+As of 19 December, an already-started Sending occurrence continues its frozen
+pending batches across midnight; no already-attempted recipient is automatically
+resent. See CAMPAIGN_COMPLETION.md for the shared recipient-error/reporting rules.
 
 ## Admin campaign sections
 
 Automatic campaigns has three sections: **Pending sends** (Draft, Scheduled,
 Sending and Paused, including items needing attention), **Completed sends**
-(Sent, Cancelled and Failed, 25 per page, newest first), and **Automation setup**.
+(Completed, Completed with errors, Cancelled and Failed, 25 per page, newest first), and **Automation setup**.
 Pending occurrences are ordered by scheduled time, earliest first. Opening an
 occurrence preserves its section and completed-history page for Back navigation;
 template editing from setup returns to setup. These are display filters only:
@@ -80,10 +79,12 @@ deduplication of historical data is performed.
 
 Each pending recipient is atomically claimed as `sending` and its attempt count
 incremented **before** transport. A crash or ambiguous exception leaves that
-claim as evidence. A weekly campaign with uncertain or failed delivery stops for
-Email history review, without resetting attempted recipients or resnapshotting
-its audience. A normal partial batch continues only unattempted pending rows;
-consent is checked again before each claim. Recipient-to-log matching uses an
+claim as evidence. As of 19 December, individual failed/uncertain recipients remain
+for Email history review while later valid pending recipients continue. The
+campaign finishes Completed with errors where needed. Attempted recipients are
+never reset or the audience resnapshotted as recovery. Configuration/approval
+failures still pause delivery. Consent is checked again before sending.
+Recipient-to-log matching uses an
 exact JSON recipient ID, preventing ID-prefix matches under concurrent sends.
 
 ## Validation on development
@@ -111,6 +112,11 @@ HTML and intercepted submissions on desktop/mobile. No worker is run against
 real campaign records and no real emails are sent.
 
 ## Deployment and the 14 December 2026 occurrence
+
+For the current 19 December reporting release, use CAMPAIGN_COMPLETION.md and its
+additive schema checklist. The following is the earlier 11 December release and
+historical occurrence procedure; do not recover a now-past occurrence.
+
 
 This release requires **no SQL/schema migration** or settings changes. Back up
 the destination database and usual source/private configuration, then deploy the

@@ -2,6 +2,10 @@
 declare(strict_types=1);
 
 class EmailSubmissionUnconfirmed extends RuntimeException {}
+class EmailTransportRejected extends RuntimeException
+{
+    public function __construct(string $message,public string $scope='recipient'){parent::__construct($message);}
+}
 
 /** Email delivery observability, independent of campaigns and account migration. */
 function ensureEmailDeliveryTables(PDO $pdo):void

@@ -45,18 +45,18 @@ $after=migrationLatestInvitation($pdo,20001);foreach(['id','token_hash','expires
 foreach(['subject','html','text'] as $key)queueCheck($payloads[20001][0][$key]===$payloads[20001][1][$key],'Queued reminder altered original '.$key);
 // Changed audience rows are skipped, without losing the remaining reviewed population.
 $preview=queuePreview($pdo,$actor,[20054,20055]);$id=migrationMailEnqueue($pdo,$actor,$preview,$preview['token']);$pdo->exec("UPDATE users SET first_name='Changed' WHERE id=20054");
-$before=count($deliveries);$result=processMigrationMailQueue($pdo,$transport);queueCheck($result['skipped']===1&&count($deliveries)===$before+1&&end($deliveries)===20055,'Changed account not skipped');
+$before=count($deliveries);$result=processMigrationMailQueue($pdo,$transport);queueCheck($result['review']===1&&count($deliveries)===$before+1&&end($deliveries)===20055,'Changed account not skipped');
 // Template/redirect changes require another review, never a silent different message/destination.
 $preview=queuePreview($pdo,$actor,[20056]);$id=migrationMailEnqueue($pdo,$actor,$preview,$preview['token']);$pdo->exec('UPDATE migration_campaigns SET revision=revision+1 WHERE id=1');
 $before=count($deliveries);processMigrationMailQueue($pdo,$transport);queueCheck(queueRun($pdo,$id)['status']==='needs_review'&&count($deliveries)===$before,'Changed campaign sent');queueReject(fn()=>migrationMailRunAction($pdo,$actor,$id,'resume'),'Needs-review run resumed without fresh review');migrationMailRunAction($pdo,$actor,$id,'cancel');
 $preview=queuePreview($pdo,$actor,[20056]);$id=migrationMailEnqueue($pdo,$actor,$preview,$preview['token']);queueSetting($pdo,'email_test_redirect_to','changed@example.invalid');processMigrationMailQueue($pdo,$transport);queueCheck(queueRun($pdo,$id)['status']==='needs_review'&&count($deliveries)===$before,'Changed redirect used');queueSetting($pdo,'email_test_redirect_to',$preview['redirect']);migrationMailRunAction($pdo,$actor,$id,'cancel');
 foreach(['failed'=>20056,'uncertain'=>20057] as $failure=>$uid){
  $preview=queuePreview($pdo,$actor,[$uid]);$id=migrationMailEnqueue($pdo,$actor,$preview,$preview['token']);$mode=$failure;processMigrationMailQueue($pdo,$transport);$mode='ok';$before=count($deliveries);processMigrationMailQueue($pdo,$transport);
- queueCheck(count($deliveries)===$before&&queueRun($pdo,$id)['status']==='needs_review','Failed/uncertain delivery retried');
- queueCheck($pdo->query('SELECT status FROM migration_mail_items WHERE run_id='.$id)->fetchColumn()===$failure,'Delivery result lost');migrationMailRunAction($pdo,$actor,$id,'cancel');
+ queueCheck(count($deliveries)===$before&&queueRun($pdo,$id)['status']==='completed_with_errors','Failed/uncertain delivery retried');
+ queueCheck($pdo->query('SELECT status FROM migration_mail_items WHERE run_id='.$id)->fetchColumn()===$failure,'Delivery result lost');
 }
 // A worker interrupted after a durable claim must never retry it.
-$preview=queuePreview($pdo,$actor,[20058]);$id=migrationMailEnqueue($pdo,$actor,$preview,$preview['token']);$pdo->exec("UPDATE migration_mail_runs SET status='running' WHERE id=$id");$pdo->exec("UPDATE migration_mail_items SET status='sending' WHERE run_id=$id");$before=count($deliveries);processMigrationMailQueue($pdo,$transport);queueCheck(queueRun($pdo,$id)['status']==='needs_review'&&count($deliveries)===$before,'Interrupted run retried');migrationMailRunAction($pdo,$actor,$id,'cancel');
+$preview=queuePreview($pdo,$actor,[20058]);$id=migrationMailEnqueue($pdo,$actor,$preview,$preview['token']);$pdo->exec("UPDATE migration_mail_runs SET status='running' WHERE id=$id");$pdo->exec("UPDATE migration_mail_items SET status='sending' WHERE run_id=$id");$before=count($deliveries);processMigrationMailQueue($pdo,$transport);queueCheck(queueRun($pdo,$id)['status']==='completed_with_errors'&&count($deliveries)===$before,'Interrupted run retried');
 // Actual cross-connection database lock prevents a second cron invocation entering delivery.
 $preview=queuePreview($pdo,$actor,[20059]);$id=migrationMailEnqueue($pdo,$actor,$preview,$preview['token']);$dbAlerts=[];$other=createPdo(loadAppConfig(),$dbAlerts);queueCheck($other instanceof PDO,'No second lock fixture connection');$lock=emailCampaignLock($other,'migration_mail');queueCheck($lock!==null,'No fixture queue lock');$before=count($deliveries);processMigrationMailQueue($pdo,$transport);queueCheck(count($deliveries)===$before,'Overlapping scheduler sent');emailCampaignUnlock($other,$lock);processMigrationMailQueue($pdo,$transport);queueCheck(count($deliveries)===$before+1,'Unlocked scheduler did not continue');
 queueReject(fn()=>migrationMailRunAction($pdo,['id'=>20060,'role'=>'user'],$id,'cancel'),'Unauthorised queue control accepted');
@@ -65,7 +65,7 @@ $unfinished=migrationPreviewRecipients($pdo,'unfinished',[],false,0);queueCheck(
 // Cancellation can leave delivery counters unchanged; still never invite that account.
 $preview=queuePreview($pdo,$actor,[20062]);$id=migrationMailEnqueue($pdo,$actor,$preview,$preview['token']);
 $pdo->prepare("INSERT INTO migration_invitations(user_id,token_hash,email,credential_stamp,expires_at,campaign_revision,delivery_status,revoked_at) VALUES(?,?,?,?,?,?,'cancelled',NOW())")->execute([20062,hash('sha256','cancelled-queue-fixture'),'queue20062@example.invalid',hash('sha256',$hash),auth_future_string(86400),$preview['revision']]);
-$before=count($deliveries);$result=processMigrationMailQueue($pdo,$transport);queueCheck($result['skipped']===1&&count($deliveries)===$before,'Cancelled invitation was queued again');
+$before=count($deliveries);$result=processMigrationMailQueue($pdo,$transport);queueCheck($result['review']===1&&count($deliveries)===$before,'Cancelled invitation was queued again');
 $preview=queuePreview($pdo,$actor,[20063]);$id=migrationMailEnqueue($pdo,$actor,$preview,$preview['token']);
 $operatorRole=(int)$pdo->query('SELECT role_id FROM users WHERE id=2')->fetchColumn();$pdo->prepare('UPDATE users SET role_id=? WHERE id=2')->execute([$userRole]);
 processMigrationMailQueue($pdo,$transport);queueCheck(queueRun($pdo,$id)['status']==='needs_review'&&count($deliveries)===$before,'Revoked operator authority ignored');

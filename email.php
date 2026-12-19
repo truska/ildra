@@ -153,6 +153,7 @@ function defaultEmailSettings(): array
         'email_reply_to' => '',
         'email_return_path' => '',
         'email_cc_default' => '',
+        'email_manager_email' => '',
         'email_bcc_default' => '',
         'email_smtp_host' => '',
         'email_smtp_port' => '587',
@@ -407,6 +408,7 @@ function getEmailSettings(?PDO $pdo): array
 function emailDeliveryTypes(): array
 {
     return [
+        'campaign_completion'=>'Campaign completion summaries',
         'password_reset' => 'Password resets',
         'magic_login' => 'Sign-in links',
         'booking_confirmation' => 'Purchase / booking confirmations',
@@ -610,6 +612,8 @@ function saveEmailSettings(?PDO $pdo, array $data, array &$alerts): bool
     if ($sesFrom !== '' && !filter_var($sesFrom, FILTER_VALIDATE_EMAIL)) {
         $alerts[] = ['type' => 'danger', 'fields' => ['email_ses_from_email'], 'message' => 'Enter a valid SES From email address.'];
     }
+    $manager=trim((string)($merged['email_manager_email']??''));
+    if($manager!=='' && !filter_var($manager,FILTER_VALIDATE_EMAIL))$alerts[]=['type'=>'danger','fields'=>['email_manager_email'],'message'=>'Enter one valid Manager email address.'];
     if ($alerts) {
         return false;
     }
@@ -632,6 +636,7 @@ function saveEmailSettings(?PDO $pdo, array $data, array &$alerts): bool
         'email_reply_to' => $replyTo,
         'email_return_path' => $returnPath,
         'email_cc_default' => $cc,
+        'email_manager_email' => $manager,
         'email_bcc_default' => $bcc,
         'email_smtp_host' => $smtpHost,
         'email_smtp_port' => $smtpPort,
@@ -878,7 +883,7 @@ function smtp_expect_ok(string $response, array $okCodes, string $context): void
 {
     $code = (int)substr($response, 0, 3);
     if (!in_array($code, $okCodes, true)) {
-        throw new RuntimeException("SMTP error during {$context}: {$response}");
+        throw new \EmailTransportRejected("SMTP error during {$context}: {$response}",in_array($context,['RCPT TO','DATA end'],true)?'recipient':'campaign');
     }
 }
 
@@ -901,7 +906,7 @@ function smtp_send_mail(array $settings, string $fromEmail, string $fromName, st
     $transport = $secure === 'ssl' ? 'ssl' : 'tcp';
     $fp = @stream_socket_client("{$transport}://{$host}:{$port}", $errno, $errstr, 15, STREAM_CLIENT_CONNECT);
     if (!$fp) {
-        throw new RuntimeException("SMTP connection failed: {$errstr} ({$errno})");
+        throw new \EmailTransportRejected("SMTP connection failed: {$errstr} ({$errno})",'campaign');
     }
     stream_set_timeout($fp, 15);
 
@@ -913,13 +918,13 @@ function smtp_send_mail(array $settings, string $fromEmail, string $fromName, st
     $ehlo = smtp_send_command($fp, "EHLO {$clientHost}", [250], 'EHLO');
 
     if ($secure === 'tls' && stripos($ehlo, 'STARTTLS') === false) {
-        throw new RuntimeException('SMTP server does not offer required STARTTLS.');
+        throw new \EmailTransportRejected('SMTP server does not offer required STARTTLS.','campaign');
     }
     if ($secure === 'tls') {
         smtp_send_command($fp, "STARTTLS", [220], 'STARTTLS');
         $ok = @stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
         if ($ok !== true) {
-            throw new RuntimeException('SMTP STARTTLS failed.');
+            throw new \EmailTransportRejected('SMTP STARTTLS failed.','campaign');
         }
         smtp_send_command($fp, "EHLO {$clientHost}", [250], 'EHLO (post-STARTTLS)');
     }
@@ -937,7 +942,8 @@ function smtp_send_mail(array $settings, string $fromEmail, string $fromName, st
     $recipients = array_merge([$toEmail], $ccEmails, $bccEmails);
     $recipients = array_values(array_unique(array_filter(array_map('trim', $recipients), static fn($v) => $v !== '')));
     foreach ($recipients as $rcpt) {
-        smtp_send_command($fp, "RCPT TO:<{$rcpt}>", [250, 251], 'RCPT TO');
+        try { smtp_send_command($fp, "RCPT TO:<{$rcpt}>", [250, 251], 'RCPT TO'); }
+        catch (\EmailTransportRejected $e) { if($rcpt!==$toEmail)$e->scope='campaign'; throw $e; }
     }
 
     smtp_send_command($fp, "DATA", [354], 'DATA');
@@ -955,7 +961,7 @@ function smtp_send_mail(array $settings, string $fromEmail, string $fromName, st
     $data = preg_replace('/\\r\\n\\./', "\r\n..", $data);
     fwrite($fp, $data . "\r\n.\r\n");
     $resp = smtp_read_line($fp);
-    if($resp==='')throw new EmailSubmissionUnconfirmed('The connection ended before the final SMTP acceptance response. The message may have been accepted; check delivery feedback before resending.');
+    if(!str_ends_with($resp,"\n") || !preg_match('/^(?:250|[45][0-9]{2})(?:[ -]|$)/',trim($resp)))throw new EmailSubmissionUnconfirmed('The connection ended before the final SMTP acceptance response. The message may have been accepted; check delivery feedback before resending.');
     smtp_expect_ok($resp, [250], 'DATA end');
 
     // DATA was accepted. A later QUIT disconnect must not falsely report a failed send.
@@ -982,15 +988,16 @@ function php_mail_send(array $settings, string $fromEmail, string $fromName, str
         : @mail($toEmail, $mime['subject'], $mime['body'], $mime['headers']);
 
     if (!$ok) {
-        throw new RuntimeException('PHP mail() failed.');
+        throw new \EmailTransportRejected('PHP mail() failed.','campaign');
     }
 }
 
 /**
  * Sends and logs an email. Never throws.
  */
-function send_logged_email(?PDO $pdo, string $toEmail, string $subject, string $htmlBody, string $textBody, array $meta = [], array $attachments = [], array $additionalCc = []): bool
+function send_logged_email(?PDO $pdo, string $toEmail, string $subject, string $htmlBody, string $textBody, array $meta = [], array $attachments = [], array $additionalCc = [], ?array &$deliveryResult = null): bool
 {
+    $deliveryResult=['status'=>'failed','scope'=>'campaign','reason'=>'Delivery configuration changed or is unavailable.','email_log_id'=>null];
     if (!$pdo) {
         return false;
     }
@@ -1034,6 +1041,7 @@ function send_logged_email(?PDO $pdo, string $toEmail, string $subject, string $
 
     $ccEmails = array_values(array_unique(array_merge(parseEmailList((string)($settings['email_cc_default'] ?? '')), $additionalCc)));
     $bccEmails = parseEmailList((string)($settings['email_bcc_default'] ?? ''));
+    if (!empty($meta['suppress_default_copies'])) { $ccEmails=[]; $bccEmails=[]; }
     $fromName = (string)($settings['email_from_name'] ?? '');
     $fromEmail = (string)($settings['email_from_email'] ?? '');
 
@@ -1102,17 +1110,19 @@ function send_logged_email(?PDO $pdo, string $toEmail, string $subject, string $
 
     $logId = logEmail($pdo, $logRow);
     $meta['log_id'] = $logId;
+    $deliveryResult['email_log_id']=$logId;
     $logRow['meta_json'] = json_encode($meta, JSON_UNESCAPED_SLASHES);
     updateEmailLog($pdo, $logId, ['meta_json' => $logRow['meta_json']]);
 
     if (!$enabled) {
+        $deliveryResult['reason']='Email sending is disabled.';
         $logRow['status'] = 'failed';
         $logRow['error_message'] = 'Email disabled.';
         updateEmailLog($pdo, $logId, $logRow);
         return false;
     }
 
-    $deliveryStarted=hrtime(true);
+    $deliveryStarted=hrtime(true);$transportEntered=false;
     try {
         if (!in_array($deliverySystem, ['truska', 'ses'], true)) {
             throw new RuntimeException('Unknown email delivery system.');
@@ -1121,7 +1131,7 @@ function send_logged_email(?PDO $pdo, string $toEmail, string $subject, string $
             throw new RuntimeException('Amazon SES is not configured: verified sender and private SMTP credentials are required.');
         }
         if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
-            throw new RuntimeException('Recipient email is not valid.');
+            throw new \EmailTransportRejected('Recipient email is not valid.');
         }
         if ($fromEmail === '' || !filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) {
             throw new RuntimeException('From email is not configured.');
@@ -1140,7 +1150,7 @@ function send_logged_email(?PDO $pdo, string $toEmail, string $subject, string $
             if($configurationSet!=='')$extraHeaders['X-SES-CONFIGURATION-SET']=$configurationSet;
             $extraHeaders['X-SES-MESSAGE-TAGS']='cms_log_id='.$logId.', cms_site='.$siteCode.', cms_token='.$bounceToken;
         }
-        $receipt=[];
+        $receipt=[];$transportEntered=true;
         if ($provider === 'smtp') {
             $receipt=smtp_send_mail($settings, $fromEmail, $fromName, $toEmail, $ccEmails, $bccEmails, $subject, $htmlBody, $textBody, $envelopeFrom, $extraHeaders, $attachments);
         } else {
@@ -1156,10 +1166,13 @@ function send_logged_email(?PDO $pdo, string $toEmail, string $subject, string $
         $logRow['status'] = 'sent';
         $logRow['sent_at'] = date('Y-m-d H:i:s');
         updateEmailLog($pdo, $logId, $logRow);
+        $deliveryResult=['status'=>'sent','scope'=>'recipient','reason'=>'Accepted by transport.','email_log_id'=>$logId];
         return true;
     } catch (Throwable $e) {
         $meta['delivery_duration_ms']=(int)round((hrtime(true)-$deliveryStarted)/1e6);
-        $meta['submission_uncertain']=$e instanceof \EmailSubmissionUnconfirmed;
+        $meta['submission_uncertain']=$e instanceof \EmailSubmissionUnconfirmed || ($transportEntered && !$e instanceof \EmailTransportRejected);
+        $meta['failure_scope']=$e instanceof \EmailTransportRejected ? $e->scope : ($transportEntered?'recipient':'campaign');
+        $deliveryResult=['status'=>$meta['submission_uncertain']?'uncertain':'failed','scope'=>$meta['failure_scope'],'reason'=>$e->getMessage(),'email_log_id'=>$logId];
         $meta['smtp_error'] = email_safe_debug_error($e);
         $logRow['status'] = 'failed';
         $logRow['error_message'] = $e->getMessage();

@@ -742,3 +742,16 @@ Existing actor, token, revision, 15-minute expiry and delivery checks remain;
 expired/changed previews show recovery instructions instead of the sending form.
 The onboarding reminder regression covers standalone review and expired states
 with temporary tables and simulated delivery.
+
+
+## Recipient failure continuation — 19 December 2026
+
+CAMPAIGN_COMPLETION.md supersedes the earlier stop-on-recipient-failure queue
+behaviour. Every reviewed batch now uses durable queue/run reporting. Invalid or
+changed individual recipients, definite rejection and uncertain submission are
+recorded while other pending recipients continue. Final Completed with errors
+retains all evidence; configuration/revision/environment/approval problems still
+pause the run. Manager notification, evidence resolution and reviewed fresh-link
+retries are separate durable operations. Existing paused/needs-review runs require
+explicit revalidation before pending delivery resumes; deployment does not start
+a real run or resend attempted invitations.

@@ -69,27 +69,9 @@ if (($_SERVER['REQUEST_METHOD']??'GET')==='POST') {
             $preview=$_SESSION['migration_campaign_preview']??[];unset($_SESSION['migration_campaign_preview']);
             if(!$preview || (int)$preview['actor_id']!==(int)$currentUser['id'] || time()-(int)$preview['time']>900 || !hash_equals((string)$preview['token'],(string)($_POST['preview_token']??'')) || !isset($preview['recipients'],$preview['redirect']))throw new RuntimeException('Preview expired. Preview the recipients again before sending.');
             if(migrationRequiredRedirect($pdo)!==$preview['redirect'])throw new RuntimeException('The redirect changed. Preview again.');
-            if(!empty($preview['automatic'])) {
-                $runId=migrationMailEnqueue($pdo,$currentUser,$preview,(string)($_POST['preview_token']??''));
-                $_SESSION['flash_success']='Reviewed migration invitations queued. The scheduler will continue automatically in batches; no emails were sent by this page.';
-                header('Location: migration_campaign.php?view=run&run_id='.$runId,true,303);exit;
-            }
-            if(count($preview['recipients'])>migrationBatchSize($pdo))throw new RuntimeException('The batch size changed. Preview the recipients again.');
-            $deliveryLock=emailCampaignLock($pdo,'migration_mail');
-            if(!$deliveryLock)throw new RuntimeException('Migration delivery is busy. Try again.');
-            try {
-                if(migrationMailActiveRun($pdo))throw new RuntimeException('An automatic migration run is active. Finish or cancel it before sending another batch.');
-                $report=[];
-                foreach($preview['recipients'] as $recipient){
-                    try{
-                        $sent=migrationSendRecipient($pdo,(int)$preview['revision'],(int)$recipient['id'],static fn(array $user,array $payload,int $iid,string $redirect):bool=>migrationMailTransport($pdo,$user,$payload,$iid,$redirect),$recipient['operation']==='Resend',$recipient['snapshot'],$preview['redirect']);
-                        $report[]=['email'=>$recipient['email'],'result'=>$sent?($preview['redirect']!==''?'Sent (redirected)':'Sent'):'Delivery blocked or failed; check redirect and Email history'];
-                    }catch(Throwable $e){$report[]=['email'=>$recipient['email'],'result'=>$e instanceof PDOException?'Delivery uncertain; database failure. Review Email history before retrying.':$e->getMessage()];}
-                }
-            } finally {emailCampaignUnlock($pdo,$deliveryLock);}
-            $_SESSION['migration_send_report']=$report;
-            $_SESSION['flash_success']='Reviewed migration batch processed. All accepted deliveries used '.$preview['redirect'].'. See the per-account results below.';
-            header('Location: migration_campaign.php',true,303);exit;
+            $runId=migrationMailEnqueue($pdo,$currentUser,$preview,(string)($_POST['preview_token']??''));
+            $_SESSION['flash_success']='Reviewed invitations queued. The scheduler will process every valid recipient and record individual problems in the completion report.';
+            header('Location: migration_campaign.php?view=run&run_id='.$runId,true,303);exit;
         }
 
     } catch (Throwable $e) {
@@ -150,7 +132,7 @@ render_campaign_navigation('migration',$currentRole,($reviewScreen||$runScreen)?
 </div>
 <?php endif; ?>
 <?php if ($reviewScreen): ?>
-<div class="card-soft p-4 mb-4"><h1 class="h4">Review and send invitations</h1>
+<div class="card-soft p-4 mb-4"><h1 class="h4">Review and queue invitations</h1>
 <?php if (!$preview): ?><div class="alert alert-warning">This preview has expired or the campaign has changed. Return to recipient selection and preview your batch again.</div><?php endif; ?>
 <?php if($preview): $example=migrationRecipient($pdo,(int)$preview['recipients'][0]['id']);$payload=$preview['recipients'][0]['operation']==='Resend'?migrationReminderEmail($pdo,migrationLatestInvitation($pdo,(int)$example['id'])):migrationEmailPayload($campaign,$example,$migrationEnvironment['origin'].'/migrate.php?preview=1'); ?>
 <?php $payload['html']=preg_replace('/([?&]invite=)[a-f0-9]{64}/','$1preview',$payload['html']); ?>
@@ -158,7 +140,7 @@ render_campaign_navigation('migration',$currentRole,($reviewScreen||$runScreen)?
 <?php if(!empty($preview['automatic'])): ?><div class="alert alert-info">Automatic delivery of this reviewed list in batches of <?= $migrationBatchSize ?>, using the existing five-minute scheduler with at least a one-minute pause. The batch size is read from site settings for each batch. New accounts are not added to this run. You can pause or cancel the remaining delivery.</div><?php endif; ?><p>Delivery address for all: <strong><?= h($preview['redirect']!==''?$preview['redirect']:'each intended recipient') ?></strong></p>
 <table class="table"><thead><tr><th>Intended recipient</th><th>Action</th></tr></thead><tbody><?php foreach($preview['recipients'] as $recipient): ?><tr><td><?= h($recipient['email']) ?></td><td><?= h($recipient['operation']) ?></td></tr><?php endforeach; ?></tbody></table>
 <h3 class="h6"><?= h($payload['subject']) ?></h3><p class="small text-muted">Example for <?= h($example['email']) ?>. Preview button is inactive. Each sent email will contain its recipient's unique personal link.</p><iframe title="Migration email preview" sandbox="" style="width:100%;min-height:320px;border:1px solid #ddd" srcdoc="<?= h($payload['html']) ?>"></iframe>
-<form method="post" class="mt-3"><?= csrf_input() ?><input type="hidden" name="action" value="send"><input type="hidden" name="preview_token" value="<?= h($preview['token']) ?>"><button class="btn btn-success"><?= !empty($preview['automatic'])?'Start automatic delivery of':'Send' ?> <?= count($preview['recipients']) ?> reviewed invitations to <?= h($preview['redirect']!==''?$preview['redirect']:'each intended recipient') ?></button></form>
+<form method="post" class="mt-3"><?= csrf_input() ?><input type="hidden" name="action" value="send"><input type="hidden" name="preview_token" value="<?= h($preview['token']) ?>"><button class="btn btn-success"><?= !empty($preview['automatic'])?'Start automatic delivery of':'Queue' ?> <?= count($preview['recipients']) ?> reviewed invitations to <?= h($preview['redirect']!==''?$preview['redirect']:'each intended recipient') ?></button></form>
 <?php endif; ?></div>
 <?php endif; ?>
 <?php if($runScreen): require __DIR__.'/../views/admin_migration_mail_run.php'; endif; ?>

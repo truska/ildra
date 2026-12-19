@@ -131,6 +131,13 @@ if (empty($canManageMailSettings)) { http_response_code(404); return; }
                     </div>
 
                     <div class="col-12 col-lg-6">
+                        <?php echo $fieldWarning('email_manager_email'); ?>
+                        <label class="form-label fw-semibold" for="email_manager_email">Manager email (campaign completion)</label>
+                        <input type="email" class="form-control<?php echo isset($fieldErrors['email_manager_email']) ? ' is-invalid' : ''; ?>" id="email_manager_email"<?php echo $fieldAttributes('email_manager_email'); ?> name="email_manager_email" value="<?php echo h((string)($emailSettings['email_manager_email']??'')); ?>">
+                        <div class="form-text">One completion report per campaign, including onboarding. If blank, the legacy single Default CC address is used.</div>
+                    </div>
+
+                    <div class="col-12 col-lg-6">
                         <?php echo $fieldWarning('email_cc_default'); ?>
                         <label class="form-label fw-semibold" for="email_cc_default">Default CC (optional)</label>
                         <input class="form-control<?php echo isset($fieldErrors['email_cc_default']) ? ' is-invalid' : ''; ?>" id="email_cc_default"<?php echo $fieldAttributes('email_cc_default'); ?> name="email_cc_default" value="<?php echo h((string)($emailSettings['email_cc_default'] ?? '')); ?>" placeholder="cc1@example.com, cc2@example.com">

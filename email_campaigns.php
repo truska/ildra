@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/campaign_reporting.php';
 
 function ensureEmailCampaignTables(?PDO $pdo): void
 {
@@ -88,6 +89,7 @@ function ensureEmailCampaignTables(?PDO $pdo): void
     $pdo->exec("UPDATE email_campaign_templates SET renderer_key='membership_renewal',audience_preset='expired_members',intro_html=COALESCE(NULLIF(intro_html,''),'<p>Your membership is ready to renew.</p>'),outro_html=COALESCE(outro_html,'') WHERE template_key='membership_renewal'");
     $setting=$pdo->prepare("INSERT IGNORE INTO site_settings (setting_key,setting_value,updated_at) VALUES (:key,:value,NOW())");
     foreach(['campaign_live_sending_enabled'=>'0','campaign_default_batch_size'=>'25','campaign_public_base_url'=>''] as $key=>$value)$setting->execute([':key'=>$key,':value'=>$value]);
+    ensureCampaignOutcomeSchema($pdo,'campaign');
 }
 
 function emailCampaignPresets(): array
@@ -178,10 +180,10 @@ function weeklyRideNoticeState(PDO $pdo, array $campaign, ?DateTimeImmutable $no
     if (!$active) $reasons[] = 'Template inactive or unavailable; the scheduler will not send this occurrence.';
     if (!$enabled) $reasons[] = 'Global automatic sending is disabled.';
     if (!$date) $reasons[] = 'The occurrence must be scheduled for Monday 09:30 Europe/London.';
-    elseif ($date->format('Y-m-d') < $now->format('Y-m-d')) $reasons[] = 'Historical occurrence: automatic catch-up is blocked.';
+    elseif ($status!=='sending' && $date->format('Y-m-d') < $now->format('Y-m-d')) $reasons[] = 'Historical occurrence: automatic catch-up is blocked.';
     if ($evidence['occurrences'] !== 1) $reasons[] = 'Duplicate occurrences exist for this time; review them without deleting delivery evidence.';
-    if ((int)($evidence['uncertain']??0) > 0) $reasons[] = 'Delivery is uncertain. Review Email history before any further delivery.';
-    if ((int)($evidence['failed']??0) > 0 || (int)($campaign['failed_count']??0) > 0 || $status === 'failed') $reasons[] = 'Delivery failed; automatic retry is blocked. Review Email history.';
+    if ($status!=='sending' && (int)($evidence['uncertain']??0) > 0) $reasons[] = 'Delivery is uncertain. Review Email history before any further delivery.';
+    if ($status!=='sending' && ((int)($evidence['failed']??0) > 0 || (int)($campaign['failed_count']??0) > 0 || $status === 'failed')) $reasons[] = 'Delivery failed; automatic retry is blocked. Review Email history.';
     if ($status === 'paused') $reasons[] = 'This occurrence was deliberately paused; it will not be automatically approved.';
     elseif ($status === 'cancelled') $reasons[] = 'This occurrence was cancelled; it will not be recreated.';
     elseif ($status === 'draft') $reasons[] = 'Draft occurrence: an administrator must explicitly recover it; the original intent cannot be inferred.';
@@ -192,7 +194,7 @@ function weeklyRideNoticeState(PDO $pdo, array $campaign, ?DateTimeImmutable $no
     $recoverable = $active && $date && $date > $now && $evidence['occurrences'] === 1 && !$evidence['activity']
         && ($status === 'draft' || ($status === 'scheduled' && empty($campaign['live_send_approved'])));
     $label = match ($status) {
-        'sent'=>'Sent', 'paused'=>'Paused', 'cancelled'=>'Cancelled',
+        'sent'=>'Completed', 'completed_with_errors'=>'Completed with errors', 'paused'=>'Paused', 'cancelled'=>'Cancelled',
         default=>$reasons ? 'Needs attention' : ($status === 'sending' ? 'Sending' : 'Scheduled'),
     };
     return ['label'=>$label,'reasons'=>$reasons,'recoverable'=>$recoverable,'template_active'=>$active,'global_enabled'=>$enabled,'evidence'=>$evidence,'date'=>$date];
@@ -408,15 +410,16 @@ function emailCampaignSnapshotRecipients(PDO $pdo, int $campaignId): array
     $settings=getSiteSettings($pdo); $base=emailCampaignBaseUrl($settings); $event=emailCampaignEventMerge($pdo,(int)($campaign['event_id']??0),$base);
     $rows=emailCampaignRecipientRows($pdo,$campaign); $dedup=[]; $skipped=0;$strategy=(string)($campaign['address_strategy']??'person_first');
     foreach($rows as $row){
-        $email=strtolower(trim((string)($row['email']??''))); if(!filter_var($email,FILTER_VALIDATE_EMAIL)){ $skipped++; continue; }
+        $email=strtolower(trim((string)($row['email']??'')));
+        $key=filter_var($email,FILTER_VALIDATE_EMAIL)?$email:'invalid:'.(int)($row['user_id']??0).':'.(int)($row['person_id']??0);
         $category=(string)$campaign['category'];
         $usesPerson=$strategy==='person_only'||($strategy==='person_first'&&filter_var(trim((string)($row['person_email']??'')),FILTER_VALIDATE_EMAIL));
         if($category==='general' && empty($row[$usesPerson?'person_general':'user_general'])){ $skipped++; continue; }
         if($category==='ride_notice' && empty($row[$usesPerson?'person_ride':'user_ride'])){ $skipped++; continue; }
         if($category==='renewal_reminder' && empty($row[$usesPerson?'person_renewal':'user_renewal'])){ $skipped++; continue; }
-        if(isset($dedup[$email])) continue;
+        if(isset($dedup[$key])) continue;
         $first=trim((string)($row['first_name']??'')); $last=trim((string)($row['last_name']??''));
-        $dedup[$email]=array_merge($event,[
+        $dedup[$key]=array_merge($event,[
             'campaign_name'=>(string)$campaign['name'],'first_name'=>$first,'last_name'=>$last,'full_name'=>trim($first.' '.$last),
             'email'=>$email,'member_number'=>(string)($row['member_number']??''),'membership_year'=>(string)($campaign['membership_year']??date('Y')),
             'membership_url'=>$base.'/memberships','logbook_url'=>$base.'/logbooks','current_date'=>emailCampaignLocalNow()->format('j F Y'),
@@ -426,7 +429,7 @@ function emailCampaignSnapshotRecipients(PDO $pdo, int $campaignId): array
     }
     $pdo->prepare('DELETE FROM email_campaign_recipients WHERE campaign_id=:id AND status IN (\'pending\',\'skipped\')')->execute([':id'=>$campaignId]);
     $ins=$pdo->prepare("INSERT IGNORE INTO email_campaign_recipients (campaign_id,user_id,person_id,email,email_normalized,first_name,last_name,merge_json,tracking_token,unsubscribe_token,status) VALUES (:campaign,:user,:person,:email,:normalized,:first,:last,:merge,:tracking,:unsubscribe,'pending')");
-    foreach($dedup as $email=>$merge){ $ins->execute([':campaign'=>$campaignId,':user'=>$merge['_user_id']?:null,':person'=>$merge['_person_id']?:null,':email'=>$email,':normalized'=>$email,':first'=>$merge['first_name']?:null,':last'=>$merge['last_name']?:null,':merge'=>json_encode($merge,JSON_UNESCAPED_SLASHES),':tracking'=>sha1(random_bytes(32)),':unsubscribe'=>sha1(random_bytes(32))]); }
+    foreach($dedup as $email=>$merge){ $ins->execute([':campaign'=>$campaignId,':user'=>$merge['_user_id']?:null,':person'=>$merge['_person_id']?:null,':email'=>$merge['email'],':normalized'=>$email,':first'=>$merge['first_name']?:null,':last'=>$merge['last_name']?:null,':merge'=>json_encode($merge,JSON_UNESCAPED_SLASHES),':tracking'=>sha1(random_bytes(32)),':unsubscribe'=>sha1(random_bytes(32))]); }
     $count=(int)$pdo->query('SELECT COUNT(*) FROM email_campaign_recipients WHERE campaign_id='.(int)$campaignId)->fetchColumn();
     $pdo->prepare('UPDATE email_campaigns SET recipient_count=:count WHERE id=:id')->execute([':count'=>$count,':id'=>$campaignId]);
     return ['count'=>$count,'skipped'=>$skipped];
@@ -466,7 +469,7 @@ function emailCampaignRecipientStillConsented(PDO $pdo,array $campaign,array $re
     return false;
 }
 
-function processEmailCampaignBatch(PDO $pdo,int $campaignId): array
+function processEmailCampaignBatch(PDO $pdo,int $campaignId,?callable $transport=null): array
 {
     ensureEmailCampaignTables($pdo);
     $lock = emailCampaignLock($pdo, 'campaign:'.$campaignId);
@@ -498,35 +501,62 @@ function processEmailCampaignBatch(PDO $pdo,int $campaignId): array
             }
             }
         }
-        $limit=max(1,min(500,(int)$campaign['batch_size'])); $pdo->prepare("UPDATE email_campaigns SET status='sending',started_at=COALESCE(started_at,NOW()) WHERE id=:id")->execute([':id'=>$campaignId]);
-        $rec=$pdo->prepare("SELECT * FROM email_campaign_recipients WHERE campaign_id=:id AND status='pending' ORDER BY id LIMIT {$limit}");$rec->execute([':id'=>$campaignId]);$sent=0;$failed=0;
-        foreach($rec->fetchAll() as $recipient){
-            if(!emailCampaignRecipientStillConsented($pdo,$campaign,$recipient)){
-                $pdo->prepare("UPDATE email_campaign_recipients SET status='unsubscribed',error_message='Preference withdrawn before delivery.' WHERE id=:id")->execute([':id'=>(int)$recipient['id']]);
-                continue;
-            }
-            $claim = $pdo->prepare("UPDATE email_campaign_recipients SET status='sending',attempt_count=attempt_count+1 WHERE id=:id AND status='pending' AND attempt_count=0 AND email_log_id IS NULL AND sent_at IS NULL");
-            $claim->execute([':id'=>(int)$recipient['id']]);
-            if ($claim->rowCount() !== 1) continue;
-            // A crash after this durable claim leaves 'sending' as uncertain; never auto-retry.
-            $payload=emailCampaignRenderRecipient($campaign,$recipient,$settings); $emailSettings=getEmailSettings($pdo);
-            $beforeLogId=(int)$pdo->query('SELECT COALESCE(MAX(id),0) FROM email_log')->fetchColumn();
-            $ok=send_logged_email($pdo,(string)$recipient['email'],subject_with_prefix($emailSettings,$payload['subject']),wrap_user_email_html($settings,$emailSettings,$payload['html'],$payload['after_footer_html']),wrap_user_email_text($settings,$emailSettings,$payload['text'],$payload['after_footer_text']),['kind'=>'campaign','campaign_id'=>$campaignId,'campaign_recipient_id'=>(int)$recipient['id']]);
-            $logStmt=$pdo->prepare("SELECT id FROM email_log WHERE id>:after_id AND CASE WHEN JSON_VALID(meta_json) THEN JSON_UNQUOTE(JSON_EXTRACT(meta_json,'$.campaign_recipient_id'))=:recipient_id ELSE 0 END ORDER BY id DESC LIMIT 1");
-            $logStmt->execute([':after_id'=>$beforeLogId,':recipient_id'=>(int)$recipient['id']]);$logId=(int)($logStmt->fetchColumn()?:0);
-            $status=$ok?'sent':'failed'; $ok?$sent++:$failed++;
-            $up=$pdo->prepare('UPDATE email_campaign_recipients SET status=:status,email_log_id=:log,sent_at=IF(:sent=1,NOW(),sent_at),error_message=IF(:sent=1,NULL,\'Delivery failed; see email log.\') WHERE id=:id');
-            $up->execute([':status'=>$status,':log'=>$logId?:null,':sent'=>$ok?1:0,':id'=>(int)$recipient['id']]);
+        if($transport===null && ($problem=campaignSendingProblem($pdo,'campaign'))!==''){
+            $pdo->prepare("UPDATE email_campaigns SET status='paused',last_error=? WHERE id=?")->execute([$problem,$campaignId]);return ['sent'=>0,'failed'=>0,'blocked'=>$problem];
         }
-        $counts=$pdo->prepare("SELECT SUM(status='sent') sent,SUM(status='failed') failed,SUM(status='pending') pending,SUM(status='sending') uncertain FROM email_campaign_recipients WHERE campaign_id=:id");$counts->execute([':id'=>$campaignId]);$c=$counts->fetch();$done=(int)($c['pending']??0)===0 && (int)($c['uncertain']??0)===0;
-        $pdo->prepare('UPDATE email_campaigns SET sent_count=:sent,failed_count=:failed,status=:status,completed_at=IF(:done=1,NOW(),NULL) WHERE id=:id')->execute([':sent'=>(int)($c['sent']??0),':failed'=>(int)($c['failed']??0),':status'=>((string)$campaign['campaign_type']==='weekly_ride_notice' && (int)($c['failed']??0)>0) ? 'failed' : ($done?'sent':'sending'),':done'=>$done?1:0,':id'=>$campaignId]);
-        return ['sent'=>$sent,'failed'=>$failed,'blocked'=>''];
+        // Holding the campaign advisory lock means leftover claims belong to an interrupted worker.
+        $orphan=$pdo->prepare("SELECT * FROM email_campaign_recipients WHERE campaign_id=? AND (status='sending' OR (status='pending' AND (attempt_count>0 OR sent_at IS NOT NULL OR email_log_id IS NOT NULL)))");$orphan->execute([$campaignId]);
+        foreach($orphan->fetchAll() as $oldRecipient){
+            $rid=(int)$oldRecipient['id'];$log=campaignFindEmailLog($pdo,'campaign_recipient_id',$rid);
+            $meta=$log?json_decode((string)$log['meta_json'],true):[];
+            if($oldRecipient['status']==='pending' && (int)$oldRecipient['attempt_count']===0 && !$oldRecipient['sent_at'] && $log && $log['status']==='failed' && ($meta['failure_scope']??'')==='campaign' && empty($meta['submission_uncertain']))continue;
+            $out=campaignEmailOutcome($log,false);
+            $pdo->prepare('UPDATE email_campaign_recipients SET status=?,error_message=?,email_log_id=?,sent_at=IF(?=1,COALESCE(sent_at,NOW()),sent_at) WHERE id=?')->execute([$out['status'],'Worker interrupted. '.$out['reason'],$log['id']??null,$out['status']==='sent'?1:0,(int)$rid]);
+        }
+        $limit=max(1,min(500,(int)$campaign['batch_size']));
+        $pdo->prepare("UPDATE email_campaigns SET status='sending',started_at=COALESCE(started_at,NOW()),last_error=NULL WHERE id=?")->execute([$campaignId]);
+        $rec=$pdo->prepare("SELECT * FROM email_campaign_recipients WHERE campaign_id=? AND status='pending' ORDER BY id LIMIT {$limit}");$rec->execute([$campaignId]);$sent=0;$failed=0;$skipped=0;$uncertain=0;$review=0;$blocked='';
+        foreach($rec->fetchAll() as $recipient){
+            $check=$pdo->prepare('SELECT status,live_send_approved FROM email_campaigns WHERE id=?');$check->execute([$campaignId]);$current=$check->fetch();
+            if((getSiteSettings($pdo)['campaign_live_sending_enabled']??'0')!=='1' || !$current || !$current['live_send_approved'] || !in_array($current['status'],['sending','scheduled'],true)){$blocked='Sending disabled or campaign approval withdrawn.';break;}
+            if($transport===null && ($problem=campaignSendingProblem($pdo,'campaign'))!==''){$blocked=$problem;break;}
+            $claim=$pdo->prepare("UPDATE email_campaign_recipients SET status='sending',attempt_count=attempt_count+1 WHERE id=? AND status='pending' AND attempt_count=0 AND sent_at IS NULL");$claim->execute([(int)$recipient['id']]);if($claim->rowCount()!==1)continue;
+            $entered=false;$outcome=['status'=>'failed','scope'=>'recipient','reason'=>'Recipient could not be prepared.','email_log_id'=>null];
+            try{
+                if(campaignOriginalAccepted($pdo,'campaign',$campaignId,$recipient))$outcome=['status'=>'skipped','reason'=>'The original delivery has acceptance evidence; retry suppressed.','email_log_id'=>null];
+                elseif(!emailCampaignRecipientStillConsented($pdo,$campaign,$recipient))$outcome=['status'=>'unsubscribed','reason'=>'Preference withdrawn before delivery.','email_log_id'=>null];
+                else{
+                    if(!filter_var($recipient['email'],FILTER_VALIDATE_EMAIL))throw new RuntimeException('Recipient email is invalid; rejected before sending.');
+                    $payload=emailCampaignRenderRecipient($campaign,$recipient,getSiteSettings($pdo));$emailSettings=getEmailSettings($pdo);
+                    $entered=true;
+                    if($transport!==null){$mock=$transport($campaign,$recipient,$payload);$outcome=is_array($mock)?$mock:['status'=>$mock?'sent':'failed','reason'=>$mock?'Accepted by simulated transport.':'Rejected by simulated transport.'];}
+                    else send_logged_email($pdo,(string)$recipient['email'],subject_with_prefix($emailSettings,$payload['subject']),wrap_user_email_html($settings,$emailSettings,$payload['html'],$payload['after_footer_html']),wrap_user_email_text($settings,$emailSettings,$payload['text'],$payload['after_footer_text']),['kind'=>'campaign','campaign_id'=>$campaignId,'campaign_recipient_id'=>(int)$recipient['id']],[],[],$outcome);
+                }
+            }catch(PDOException $e){throw $e;}
+            catch(Throwable $e){$outcome=['status'=>$entered?'uncertain':'failed','scope'=>'recipient','reason'=>$e->getMessage(),'email_log_id'=>$outcome['email_log_id']??null];}
+            $status=$outcome['status'];$reason=$outcome['reason']??'Delivery needs review.';
+            if(($outcome['scope']??'recipient')==='campaign' && $status==='failed'){
+                $pdo->prepare("UPDATE email_campaign_recipients SET status='pending',attempt_count=0,error_message=?,email_log_id=? WHERE id=?")->execute([$reason,$outcome['email_log_id']??null,(int)$recipient['id']]);$blocked=$reason;break;
+            }
+            if(!in_array($status,['sent','failed','uncertain','needs_review','unsubscribed','skipped'],true))$status='uncertain';
+            $pdo->prepare('UPDATE email_campaign_recipients SET status=?,email_log_id=?,sent_at=IF(?=1,NOW(),sent_at),error_message=? WHERE id=?')->execute([$status,$outcome['email_log_id']??null,$status==='sent'?1:0,$status==='sent'?null:$reason,(int)$recipient['id']]);
+            if($status==='sent')$sent++;elseif($status==='failed')$failed++;elseif($status==='uncertain')$uncertain++;elseif($status==='needs_review')$review++;else $skipped++;
+        }
+        $counts=campaignDeliveryReport($pdo,'campaign',$campaignId)['counts'];
+        $pdo->prepare('UPDATE email_campaigns SET sent_count=?,failed_count=? WHERE id=?')->execute([$counts['sent'],$counts['failed'],$campaignId]);
+        if($blocked!=='')$pdo->prepare("UPDATE email_campaigns SET status='paused',last_error=? WHERE id=?")->execute([$blocked,$campaignId]);
+        elseif($counts['pending']===0)campaignComplete($pdo,'campaign',$campaignId);
+        return ['sent'=>$sent,'skipped'=>$skipped,'failed'=>$failed,'uncertain'=>$uncertain,'review'=>$review,'blocked'=>$blocked];
+    }catch(Throwable $e){
+        $message=$e instanceof PDOException?'Campaign infrastructure failed. Interrupted attempts require review.':$e->getMessage();
+        try{$pdo->prepare("UPDATE email_campaigns SET status='paused',last_error=? WHERE id=?")->execute([$message,$campaignId]);}catch(Throwable $ignored){}
+        return ['sent'=>0,'failed'=>0,'blocked'=>$message];
     } finally { emailCampaignUnlock($pdo, $lock); }
 }
 
 function processDueEmailCampaigns(PDO $pdo): array
 {
     ensureEmailCampaignTables($pdo); ensureWeeklyRideNoticeCampaign($pdo); $now=emailCampaignLocalNow()->format('Y-m-d H:i:s');
-    $stmt=$pdo->prepare("SELECT id FROM email_campaigns WHERE status IN ('scheduled','sending') AND live_send_approved=1 AND (scheduled_at IS NULL OR scheduled_at<=:now) AND (campaign_type<>'weekly_ride_notice' OR scheduled_at>=:today) ORDER BY id LIMIT 20");$stmt->execute([':now'=>$now,':today'=>emailCampaignLocalNow()->format('Y-m-d').' 00:00:00']);
+    $stmt=$pdo->prepare("SELECT id FROM email_campaigns WHERE status IN ('scheduled','sending') AND live_send_approved=1 AND (scheduled_at IS NULL OR scheduled_at<=:now) AND (campaign_type<>'weekly_ride_notice' OR scheduled_at>=:today OR status='sending') ORDER BY id LIMIT 20");$stmt->execute([':now'=>$now,':today'=>emailCampaignLocalNow()->format('Y-m-d').' 00:00:00']);
     $out=[];foreach($stmt->fetchAll(PDO::FETCH_COLUMN) as $id)$out[(int)$id]=processEmailCampaignBatch($pdo,(int)$id);return $out;
 }

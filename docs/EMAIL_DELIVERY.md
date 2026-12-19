@@ -224,3 +224,15 @@ after backups. Verify saved/blank rendering without sending a real test email.
 Existing stored email history is not rewritten. Tests simulate delivery for every
 message kind and verify blank/whitespace, suffix-only, prefix+suffix, duplicate
 avoidance, saving/clearing, validation, controller payload and settings audit.
+
+
+## Campaign completion reporting — 19 December 2026
+
+See CAMPAIGN_COMPLETION.md for the current shared failure-continuation rules,
+Completed with errors, manager summaries and reviewed retries. Individual recipient
+problems no longer stop later recipients, including weekly notices and onboarding.
+Configuration/approval/environment failures still pause delivery. The independent
+completion outbox cannot restart recipient delivery when its notification fails.
+Manager email is configured under Email settings, falling back only to a single
+legacy Default CC address. Development verification uses simulated transports;
+never invoke the real cron as a deployment test.

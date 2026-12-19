@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/campaign_reporting.php';
 require_once __DIR__.'/record_notes.php';
 require_once __DIR__.'/onboarding_copy.php';
 require_once __DIR__.'/migration_rollout.php';
@@ -196,8 +197,9 @@ function migrationPreviewRecipients(PDO $pdo, string $mode, array $selected, boo
 }
 
 /** Rechecks selection under locks. Any change since preview requires another preview. */
-function migrationSendRecipient(PDO $pdo, int $revision, int $uid, callable $transport, bool $resend=false, ?string $snapshot=null, ?string $requiredRedirect=null, ?array $queuedActor=null, ?string $queuedHost=null): bool
+function migrationSendRecipient(PDO $pdo, int $revision, int $uid, callable $transport, bool $resend=false, ?string $snapshot=null, ?string $requiredRedirect=null, ?array $queuedActor=null, ?string $queuedHost=null, ?array &$deliveryResult=null, ?int $mailItemId=null): bool
 {
+    $deliveryResult=['status'=>'needs_review','scope'=>'recipient','reason'=>'Recipient rejected before sending.'];
     $environment=migrationAuthorizeAdmin($pdo,$queuedActor??($_SESSION['user']??[]),$queuedHost);
     $redirect=migrationRequiredRedirect($pdo,$queuedHost);
     if($requiredRedirect!==null && $redirect!==$requiredRedirect)throw new RuntimeException('The redirect changed. Preview the recipients again.');
@@ -234,22 +236,30 @@ function migrationSendRecipient(PDO $pdo, int $revision, int $uid, callable $tra
             $iid=(int)$originalInvitation['id'];
             // Reserve delivery, while preserving the token, original expiry and any used state.
             $pdo->prepare("UPDATE migration_invitations SET delivery_status='pending' WHERE id=?")->execute([$iid]);
+            if($mailItemId!==null){$link=$pdo->prepare("UPDATE migration_mail_items SET invitation_id=? WHERE id=? AND user_id=? AND status='sending'");$link->execute([$iid,$mailItemId,$uid]);if($link->rowCount()!==1)throw new RuntimeException('Queue claim changed.');}
             $pdo->commit();
         }else{
         $pdo->prepare('INSERT IGNORE INTO migration_enrolments (user_id,person_id) VALUES (?,?)')->execute([$uid,(int)$person['id']]);
         $pdo->prepare('UPDATE migration_invitations SET revoked_at=NOW() WHERE user_id=? AND used_at IS NULL AND revoked_at IS NULL')->execute([$uid]);
-        $s=$pdo->prepare('INSERT INTO migration_invitations (user_id,token_hash,email,credential_stamp,expires_at,campaign_revision) VALUES (?,?,?,?,?,?)');$s->execute([$uid,hash('sha256',$token),$user['email'],hash('sha256',$user['password_hash']),$expiresAt,$revision]);$iid=(int)$pdo->lastInsertId();$pdo->commit();
+        $s=$pdo->prepare('INSERT INTO migration_invitations (user_id,token_hash,email,credential_stamp,expires_at,campaign_revision) VALUES (?,?,?,?,?,?)');$s->execute([$uid,hash('sha256',$token),$user['email'],hash('sha256',$user['password_hash']),$expiresAt,$revision]);$iid=(int)$pdo->lastInsertId();
+        if($mailItemId!==null){$link=$pdo->prepare("UPDATE migration_mail_items SET invitation_id=? WHERE id=? AND user_id=? AND status='sending'");$link->execute([$iid,$mailItemId,$uid]);if($link->rowCount()!==1)throw new RuntimeException('Queue claim changed.');}
+        $pdo->commit();
         }
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    $deliveryResult=['status'=>'uncertain','scope'=>'recipient','reason'=>'Transport acceptance needs review.','invitation_id'=>$iid];
     try{$sent=(bool)$transport($user,$payload,$iid,$redirect);}catch(Throwable $e){
         $sql=$reminder?"UPDATE migration_invitations SET delivery_status='uncertain' WHERE id=?":"UPDATE migration_invitations SET delivery_status='uncertain',revoked_at=NOW() WHERE id=?";
         $pdo->prepare($sql)->execute([$iid]);throw $e;
     }
+    $log=campaignFindEmailLog($pdo,'migration_invitation_id',$iid);
+    $resolved=$log?campaignEmailOutcome($log,$sent):['status'=>$sent?'sent':($deliveryResult['status']==='uncertain'?'failed':$deliveryResult['status']),'reason'=>$deliveryResult['reason']];
+    $deliveryResult=array_merge($deliveryResult,$resolved,['email_log_id'=>$log['id']??($deliveryResult['email_log_id']??null),'invitation_id'=>$iid]);
+    $deliveryStatus=$deliveryResult['status']==='uncertain'?'uncertain':($sent?'sent':'failed');
     // A reminder cannot revoke or extend the original link, including on delivery failure.
     if($reminder){
-        $pdo->prepare("UPDATE migration_invitations SET delivery_status=IF(revoked_at IS NULL,?,delivery_status),sent_at=IF(?=1,NOW(),sent_at) WHERE id=?")->execute([$sent?'sent':'failed',(int)$sent,$iid]);
+        $pdo->prepare("UPDATE migration_invitations SET delivery_status=IF(revoked_at IS NULL,?,delivery_status),sent_at=IF(?=1,NOW(),sent_at) WHERE id=?")->execute([$deliveryStatus,(int)$sent,$iid]);
     }else{
-        $pdo->prepare("UPDATE migration_invitations SET delivery_status=IF(delivery_status='cancelled','cancelled',?),sent_at=IF(?=1,NOW(),NULL),revoked_at=IF(?=0,NOW(),revoked_at) WHERE id=?")->execute([$sent?'sent':'failed',(int)$sent,(int)$sent,$iid]);
+        $pdo->prepare("UPDATE migration_invitations SET delivery_status=IF(delivery_status='cancelled','cancelled',?),sent_at=IF(?=1,NOW(),NULL),revoked_at=IF(?=0,NOW(),revoked_at) WHERE id=?")->execute([$deliveryStatus,(int)$sent,(int)$sent,$iid]);
     }
     return $sent;
 }

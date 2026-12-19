@@ -56,6 +56,10 @@ if(in_array('--mysql',$argv,true)){
     $data=emailDeliveryData($pdo,[1]);deliveryCheck(count($data[1]['events'])===2 && (int)$data[1]['transport']['duration_ms']===750,'Detail data missing');
     deliveryCheck($pdo->query('SELECT status FROM email_log')->fetchColumn()==='sent','Feedback altered legacy submission state');
 }
+foreach(['RCPT TO'=>'recipient','AUTH PASS'=>'campaign','MAIL FROM'=>'campaign'] as $context=>$scope){
+    try{smtp_expect_ok('550 Simulated rejection',[250],$context);throw new LogicException('Expected explicit rejection');}
+    catch(EmailTransportRejected $e){deliveryCheck($e->scope===$scope,'SMTP rejection scope lost');}
+}
 if(in_array('--smtp',$argv,true)){
     if(!function_exists('pcntl_fork'))throw new RuntimeException('pcntl required for local SMTP fixture');
     foreach([true,false,null] as $accepted){

@@ -56,7 +56,7 @@ reminderCheck((bool)$eligible,'No eligible fixture recipient for review');
 $reviewRecipient=$eligible[0];
 $_SESSION['migration_campaign_preview']=['revision'=>(int)$campaign['revision'],'actor_id'=>2,'recipients'=>[['id'=>$reviewRecipient['id'],'email'=>$reviewRecipient['email'],'operation'=>'Invite']],'redirect'=>'','time'=>time(),'token'=>'fixture-preview-token'];
 ob_start();try{eval($adminSource);$reviewPage=ob_get_contents();}finally{ob_end_clean();}
-reminderCheck(str_contains($reviewPage,'Send 1 reviewed invitations')&&str_contains($reviewPage,h($reviewRecipient['email']))&&str_contains($reviewPage,'Back to recipient selection'),'Review missing selected recipient/send/back');
+reminderCheck(str_contains($reviewPage,'Queue 1 reviewed invitations')&&str_contains($reviewPage,h($reviewRecipient['email']))&&str_contains($reviewPage,'Back to recipient selection'),'Review missing selected recipient/send/back');
 reminderCheck(!str_contains($reviewPage,'name="user_ids[]"')&&!str_contains($reviewPage,'name="body_html"')&&!str_contains($reviewPage,'Invitation history'),'Review must stand alone');
 reminderCheck(str_contains($adminSource,"header('Location: migration_campaign.php?view=review',true,303)"),'Preview must redirect to review');
 echo "PASS: identical original-email reminders, unchanged 90-day link/expiry, timing filter, cancellation, unfinished-only site-sized oldest-first batches, pending-login recovery UI, actual password reset and names-only completion, normal login restored, expired-link guidance. All database writes used temporary tables; no emails sent.\n";

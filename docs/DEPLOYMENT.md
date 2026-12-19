@@ -603,3 +603,17 @@ page/helper/view and shared admin menu/audit changes together. New served PHP
 files use mode 664. Inspect only; do not confirm real preference changes or run
 a sender/bounce processor as a smoke test. SES feedback must be verified for the
 destination separately; missing delivery confirmation is never failure evidence.
+
+
+## Campaign completion and recipient failure isolation — 19 December 2026
+
+Follow CAMPAIGN_COMPLETION.md. Back up the destination database, private config
+and source before `git pull --ff-only`. Deploy the common reporting helper, both
+workers, shared email transport/outcome changes, all admin/report/settings views,
+cron and both 2026-12-19 campaign SQL files together. Use the CLI-only
+`scripts/prepare_campaign_reporting.php` check/apply/check flow with exact root/DB
+pins. This prepares additive schema only and sends nothing. Verify new served PHP
+readability (normally 664), existing cron path/Jailkit mapping and manager email
+configuration. Do not run a sender or real campaign/manager test as a smoke test;
+keep existing paused/needs-review runs unchanged pending operator review. All
+reusable corrections originate on development, then commit/push and ff-only pull.

@@ -24,6 +24,8 @@ foreach($tables as $table){
     $pdo->exec('DROP TEMPORARY TABLE migration_test_seed');
     migrationCheck(str_contains($pdo->query("SHOW CREATE TABLE `$q`")->fetch(PDO::FETCH_NUM)[1],'CREATE TEMPORARY TABLE'),'Unshadowed table');
 }
+$reportSql=file_get_contents(dirname(__DIR__,2).'/migrations/2026-12-19-campaign-completion.sql');
+foreach(explode(';',$reportSql) as $statement)if(trim($statement)!=='')$pdo->exec(str_replace('CREATE TABLE IF NOT EXISTS','CREATE TEMPORARY TABLE IF NOT EXISTS',$statement));
 $queueSql=file_get_contents(dirname(__DIR__,2).'/migrations/2026-12-11-migration-mail-queue.sql');
 foreach(explode(';',$queueSql) as $statement)if(trim($statement)!=='')$pdo->exec(str_replace('CREATE TABLE IF NOT EXISTS','CREATE TEMPORARY TABLE IF NOT EXISTS',$statement));
 foreach(['migration_mail_runs','migration_mail_items'] as $queueTable){

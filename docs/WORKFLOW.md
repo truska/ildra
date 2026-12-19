@@ -1642,3 +1642,21 @@ The Horses year filter now uses available years newest first. Owner column and
 lookup show registered user names, with ID-based filtering and name sorting.
 Logbook request schema, eligibility, first-run historical review and isolated
 functional/browser/concurrency checks are documented in LOGBOOK_REQUESTS.md.
+
+
+## Continue campaign delivery after recipient problems — 19 December 2026
+
+See CAMPAIGN_COMPLETION.md. Manual, automated/weekly and all reviewed onboarding
+runs continue valid pending recipients after individual rejection, stale data or
+uncertain transport results. Campaign-wide configuration, approval and environment
+failures still stop delivery. Terminal reports show Completed with errors when
+needed, with totals/reasons/history links and explicit evidence-based retry controls.
+Retries use separate reviewed batches; successful and uncertain messages are never
+automatically resent. Onboarding retries use fresh current-email-bound invitations.
+
+A unique durable completion outbox independently claims one manager notification
+per campaign/run. Notification failure/uncertainty is reviewed separately and cannot
+restart recipient delivery. The existing cron dispatches summaries; report views
+and the pinned CLI-only schema preparer send nothing. See the linked document for
+schema files, manager destination fallback, isolated tests and backed-up ff-only
+live deployment. No live campaign or manager email was sent during development.

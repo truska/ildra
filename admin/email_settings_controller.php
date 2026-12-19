@@ -19,6 +19,7 @@ if (empty($canManageMailSettings)) { http_response_code(404); return; }
             'email_from_email' => trim((string)($_POST['email_from_email'] ?? '')),
             'email_reply_to' => trim((string)($_POST['email_reply_to'] ?? '')),
             'email_return_path' => trim((string)($_POST['email_return_path'] ?? '')),
+            'email_manager_email' => trim((string)($_POST['email_manager_email'] ?? $emailSettings['email_manager_email'] ?? '')),
             'email_cc_default' => trim((string)($_POST['email_cc_default'] ?? '')),
             'email_bcc_default' => trim((string)($_POST['email_bcc_default'] ?? '')),
             'email_smtp_host' => trim((string)($_POST['email_smtp_host'] ?? '')),

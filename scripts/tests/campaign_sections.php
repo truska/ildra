@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace {
     if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
     require dirname(__DIR__,2).'/helpers.php';
+    require dirname(__DIR__,2).'/campaign_reporting.php';
     require dirname(__DIR__,2).'/admin/campaign_navigation.php';
 }
 namespace CampaignSectionsFixture {

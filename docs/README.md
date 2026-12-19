@@ -18,6 +18,7 @@ Current session handover: [private security review notes](../../private/handover
 - Authentication email links: see the [approved origins and launch behaviour](DEPLOYMENT.md#approved-password-reset-and-magic-login-email-origins); the shared allowlist is in `auth.php`.
 - Authentication throttling: see the [deployment instructions](DEPLOYMENT.md#persistent-authentication-and-email-request-throttling-12-november-2026); thresholds are in `auth_throttle.php`.
 - [EMAIL_DELIVERY.md](EMAIL_DELIVERY.md): Truska and Amazon SES settings, routing by email type, private credentials and verification.
+- [Campaign completion and reviewed retries](CAMPAIGN_COMPLETION.md): continue valid recipients after individual failures, durable manager summaries and safe retries.
 - [Weekly Ride Notice](WEEKLY_RIDE_NOTICE.md): automatic scheduling, Admin status, safe future-occurrence recovery and deployment checks.
 - [Email Delivery Issues](EMAIL_DELIVERY_ISSUES.md): recorded-failure review, manual audited preference cleanup, feedback checks and deployment.
 - [Email delivery status](EMAIL_DELIVERY_STATUS.md): accepted/delivered/bounce reporting, signed SES feedback and the separate AWS/SNS setup.

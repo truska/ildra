@@ -25,12 +25,13 @@ namespace WeeklyFixture {
     function ensureMembershipTables(?PDO $pdo): void {}
     function ensure_bookings_tables(?PDO $pdo): void {}
     function getSiteSettings(?PDO $pdo): array { return State::$settings; }
-    function getEmailSettings(?PDO $pdo): array { return []; }
+    function getEmailSettings(?PDO $pdo): array { return ['email_enabled'=>'1','email_provider'=>'php_mail','email_delivery_default'=>'truska','email_from_email'=>'sender@example.invalid']; }
+    function emailDeliverySystem($settings,$meta):string{return 'truska';}
     function emailCampaignLocalNow(): DateTimeImmutable { return new DateTimeImmutable(State::$now, new DateTimeZone('Europe/London')); }
     function subject_with_prefix(array $settings, string $subject): string { return $subject; }
     function wrap_user_email_html(array $site, array $settings, string $html, string $footer): string { return $html.$footer; }
     function wrap_user_email_text(array $site, array $settings, string $text, string $footer): string { return $text.$footer; }
-    function send_logged_email(PDO $pdo, string $email, string $subject, string $html, string $text, array $meta): bool {
+    function send_logged_email(PDO $pdo, string $email, string $subject, string $html, string $text, array $meta,array $attachments=[],array $cc=[],?array &$outcome=null): bool {
         check(str_ends_with($email,'@example.invalid'), 'Non-fixture recipient');
         check(str_contains($html,'email_unsubscribe.php?t='), 'Unsubscribe link missing');
         check((int)$pdo->query("SELECT COUNT(*) FROM email_campaign_recipients WHERE id=".(int)$meta['campaign_recipient_id']." AND status='sending' AND attempt_count=1")->fetchColumn()===1,'Transport ran without durable claim');
@@ -38,8 +39,12 @@ namespace WeeklyFixture {
         if (State::$crash) throw new RuntimeException('Simulated ambiguous SMTP outcome');
         $stmt=$pdo->prepare("INSERT INTO email_log(status,to_email,subject,body_html,body_text,meta_json) VALUES(?,?,?,?,?,?)");
         $stmt->execute([State::$fail?'failed':'sent',$email,$subject,$html,$text,json_encode($meta)]);
+        $outcome=['status'=>State::$fail?'failed':'sent','scope'=>'recipient','reason'=>State::$fail?'Simulated rejection.':'Accepted.','email_log_id'=>(int)$pdo->lastInsertId()];
         return !State::$fail;
     }
+    $reporting=file_get_contents(dirname(__DIR__,2).'/campaign_reporting.php');
+    preg_match_all('/^function (\w+)\(/m',$reporting,$functions,PREG_OFFSET_CAPTURE);
+    foreach($functions[1] as $i=>$name){$start=$functions[0][$i][1];$end=$functions[0][$i+1][1]??strlen($reporting);eval('namespace WeeklyFixture; use \\PDO; use \\PDOException; use \\RuntimeException; use \\Throwable; '.str_replace('__DIR__',var_export(dirname(__DIR__,2),true),substr($reporting,$start,$end-$start)));}
     $source=file_get_contents(dirname(__DIR__,2).'/email_campaigns.php');
     preg_match_all('/^function (\w+)\(/m',$source,$matches,PREG_OFFSET_CAPTURE);
     foreach ($matches[1] as $i=>$match) {
@@ -56,6 +61,8 @@ namespace WeeklyFixture {
         $pdo->exec('DROP TEMPORARY TABLE weekly_fixture_schema');
         check(str_contains($pdo->query("SHOW CREATE TABLE `$table`")->fetch(PDO::FETCH_NUM)[1],'CREATE TEMPORARY TABLE'),'Fixture isolation failed');
     }
+    foreach(explode(';',file_get_contents(dirname(__DIR__,2).'/migrations/2026-12-19-campaign-completion.sql')) as $sql)if(trim($sql)!=='')$pdo->exec(str_replace('CREATE TABLE IF NOT EXISTS','CREATE TEMPORARY TABLE IF NOT EXISTS',$sql));
+    ensureCampaignOutcomeSchema($pdo,'campaign');
     $pdo->exec("INSERT INTO email_campaign_templates(id,template_key,name,category,renderer_key,audience_preset,subject_template,html_template,text_template,is_active) VALUES(1,'weekly_ride_notice','Weekly Ride Notice','ride_notice','weekly_ride_notice','all_users','Weekly {{current_date}}','{{weekly_intro}}','{{weekly_intro_text}}',1)");
     $pdo->exec("INSERT INTO users(id,email,password_hash,role_id,first_name,last_name,ride_notice_opt_in) VALUES(1,'one@example.invalid','fixture',1,'First','Rider',1),(2,'two@example.invalid','fixture',1,'Second','Rider',1),(3,'no-consent@example.invalid','fixture',1,'No','Consent',0)");
     function campaign(PDO $pdo, int $id): array { return $pdo->query('SELECT * FROM email_campaigns WHERE id='.$id)->fetch()?:[]; }
@@ -140,8 +147,8 @@ namespace WeeklyFixture {
         $id=resetOccurrence($pdo);$pdo->exec("UPDATE email_campaigns SET batch_size=1 WHERE id=$id");State::$now='2026-12-14 09:30:00';State::${$mode}=true;
         try { processEmailCampaignBatch($pdo,$id); } catch (RuntimeException $e) { check($mode==='crash','Unexpected delivery exception'); }
         State::${$mode}=false;$before=State::$deliveries;processDueEmailCampaigns($pdo);
-        check(State::$deliveries===$before,'Failed/uncertain delivery automatically retried');
-        $state=weeklyRideNoticeState($pdo,campaign($pdo,$id));check($state['label']==='Needs attention'&&!$state['recoverable'],'Failure/uncertain state not explained');
+        check(State::$deliveries===$before+1,'Remaining valid recipient did not continue after an individual problem');
+        $state=weeklyRideNoticeState($pdo,campaign($pdo,$id));check($state['label']==='Completed with errors'&&!$state['recoverable'],'Failure/uncertain state not explained');
     }
 
     $id=resetOccurrence($pdo);State::$now='2026-12-14 09:30:00';State::$crash=true;
