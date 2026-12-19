@@ -1626,3 +1626,19 @@ Checks: `php scripts/tests/logbook_product.php`,
 `php scripts/tests/horse_purchase_kind.php`. Database checks use isolated fixtures,
 mocked Stripe/mail and no real purchases. The actual Horses controller fixture
 checks column order, latest-year alignment, unknown/absent records and filters.
+
+
+## Manual logbook request reports — 19 December 2026
+
+See LOGBOOK_REQUESTS.md. Horses adds a right-aligned Request Logbooks button.
+Display Report shows selected unrequested purchases in a full-width report matching
+the previous screenshot fields. Screenshot/Print does not mark anything. The
+operator confirms only after capturing/printing/sending the report; Not yet or
+print failure leaves purchases unrequested. Confirmed batches are immutable and
+can be reopened/reprinted, with unique purchase claims preventing duplicates.
+No automatic emails or real requests were sent during development.
+
+The Horses year filter now uses available years newest first. Owner column and
+lookup show registered user names, with ID-based filtering and name sorting.
+Logbook request schema, eligibility, first-run historical review and isolated
+functional/browser/concurrency checks are documented in LOGBOOK_REQUESTS.md.

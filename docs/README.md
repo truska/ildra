@@ -29,6 +29,7 @@ Current session handover: [private security review notes](../../private/handover
 - [IMPORT_WORKSPACE.md](IMPORT_WORKSPACE.md): development-only repeatable reset, protected Developer login and users/people/horse CSV trials.
 - [OLD_IMAGE_LIBRARY.md](OLD_IMAGE_LIBRARY.md): repeatable FTP/VS Code image processing, Events/Rider Notes/Venues selection and retirement.
 - [SOURCE_DATA.md](SOURCE_DATA.md): where to upload source data and how to prepare future imports.
+- [Manual logbook requests](LOGBOOK_REQUESTS.md): screenshot/print reports, explicit Requested confirmation, duplicate prevention and saved reprints.
 - [Migration Management](MIGRATION_MANAGEMENT.md): read-only account migration progress/invitation monitoring, header filters and deployment.
 - [Account migration pilot](ACCOUNT_MIGRATION_PILOT.md): development-only selected/unsent invitations, user/person onboarding, per-horse logbook choices, Shares placeholder, closure and internal notes.
 - [Account migration and first login plan](plans/ACCOUNT_MIGRATION_AND_FIRST_LOGIN_PLAN.md): proposed exports, sharing, activation and guided setup.
