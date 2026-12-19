@@ -211,6 +211,20 @@ function record_finance_transaction(?PDO $pdo, array $data, array &$alerts = [])
         return false;
     }
 
+    // Optional durable submission claim, committed atomically with the ledger/balance.
+    $submissionKey = (string)($data['submission_key'] ?? '');
+    if ($submissionKey !== '') {
+        try {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS finance_submission_claims (
+                submission_key VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB");
+        } catch (PDOException $e) {
+            $alerts[] = ['type'=>'danger','message'=>'Could not prepare finance submission protection.'];
+            return false;
+        }
+    }
+
     $userId = isset($data['user_id']) ? (int)$data['user_id'] : null;
     $affectsCredit = !array_key_exists('affects_credit', $data) || !empty($data['affects_credit']);
     $type = trim((string)($data['type'] ?? 'manual'));
@@ -227,6 +241,10 @@ function record_finance_transaction(?PDO $pdo, array $data, array &$alerts = [])
 
     try {
         $pdo->beginTransaction();
+        if ($submissionKey !== '') {
+            $claim = $pdo->prepare('INSERT INTO finance_submission_claims (submission_key) VALUES (?)');
+            $claim->execute([$submissionKey]);
+        }
 
         $balanceBefore = 0.0;
         if ($userId && $affectsCredit) {

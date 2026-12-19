@@ -1559,3 +1559,43 @@ existing Admin Settings authenticator login switch controls visibility as well
 as login availability. Existing authenticator registrations are retained.
 Verification: actual section rendered with switch off/on, PHP syntax and diff
 checks passed; no user authentication details were changed.
+
+## Issue partial account credits from ride entries — 15 December 2026
+
+The active entry list has a Credit action for users with Finance access and the
+existing `finance.adjust_balance` permission. A popup shows ride, booking
+reference, booking account, rider and original price; amount and reason are
+required. The booking account receives the credit, even when the rider/contact
+email belongs to someone else. No email-based account guessing is used.
+Entries without an available active booking account have no Credit action.
+
+`entry_credits.php` rechecks permission, entry/ride/account and a session-bound
+single-use submission token. It calls the existing finance writer with a positive
+manual_credit, leaving the entry and original price unchanged. The ledger stores
+the booking reference, reason, ride/booking/entry/account IDs, rider and actor
+identity. Existing manual-event adjustment reporting reduces the ride revenue
+once. A lightweight `finance.entry_credit` audit entry provides the same context.
+Successful submits redirect to the same ride's entry list; rejected amounts or
+missing reasons retain the popup fields for correction. The finance writer automatically prepares the additive InnoDB
+`finance_submission_claims` table before starting its transaction (manual equivalent:
+`migrations/2026-12-19-finance-submission-claims.sql`). A unique submission claim
+commits with the balance and ledger, preventing replay even if session cleanup is
+lost after a server interruption. Failed writes roll back their claims for retry.
+
+Entry-linked Payment Requests now derive the return ride from the validated
+entry when saving, even if the incoming return query parameter was lost. The
+form also retains the return ID explicitly. Existing standalone Finance requests
+stay in Finance. A specifically linked ride outside the recent/upcoming shortlist
+is included in the selector. Requests retain ride/entry/creator IDs; the entry
+links back to the booking and reference, and paid Finance records retain those
+ride/entry links. No request/payment is created just by opening a popup.
+
+Checks: `php scripts/tests/entry_credits.php /tmp/ildra-entry-credit.html` uses
+empty temporary tables and fake Stripe/email transports to verify a £5 credit
+against a £20 entry, payer/rider distinction, permissions, ledger/audit references,
+repeated submissions, invalid inputs and archived/withdrawn records. It executes
+the actual Payment Request creation branch to check linked and standalone
+redirects. `node scripts/tests/entry_credits.cjs /tmp/ildra-entry-credit.html`
+checks popup details, partial amount, cancel/submission and desktop/mobile layout
+with network blocked and local pinned Bootstrap. No real credit, payment request,
+Stripe session or email is created by these checks.

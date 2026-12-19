@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../finance.php';
+require_once __DIR__ . '/../entry_credits.php';
 require_once __DIR__ . '/../bookings_store.php';
 
 $isAdmin = roleCanAccessAdmin((string)($currentUser['role'] ?? ''));
@@ -43,6 +44,8 @@ if ($event && !canAccessRideOrganiserEvent($currentUser, $event)) {
 }
 $isAttendeeEvent = $event && (($event['form_profile'] ?? 'ride') === 'attendees');
 $siteSettings = getSiteSettings($pdo);
+$canCreditEntry = $pdo && entryCreditAllowed($pdo, $currentUser);
+$entryCreditErrorId = 0;
 if (empty($_SESSION['admin_entry_cancel_csrf'])) {
     $_SESSION['admin_entry_cancel_csrf'] = bin2hex(random_bytes(24));
 }
@@ -99,9 +102,12 @@ function fetch_entries_for_event(PDO $pdo, int $eventId, string $orderBy, string
             b.user_id,
             b.contact_name,
             b.contact_email,
-            b.contact_phone
+            b.contact_phone,
+            credit_user.email AS credit_account_email,
+            credit_user.first_name AS credit_first_name,credit_user.last_name AS credit_last_name
         FROM booking_items bi
         LEFT JOIN bookings b ON (bi.booking_id = b.new_id)
+        LEFT JOIN users credit_user ON credit_user.id=b.user_id AND credit_user.is_archived=0
         WHERE bi.event_id = :eid
           AND $withdrawnClause
         ORDER BY $orderBy $orderDir, bi.id $orderDir
@@ -286,7 +292,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $event && $pdo) {
     ensure_bookings_tables($pdo);
     $action = $_POST['action'] ?? '';
     $itemId = isset($_POST['item_id']) ? (int)$_POST['item_id'] : 0;
-    if ($action === 'admin_cancel_entry') {
+    if ($action === 'credit_entry') {
+        $token = (string)($_POST['credit_token'] ?? '');
+        $expected = (string)($_SESSION['entry_credit_tokens'][$itemId] ?? '');
+        if (!$canCreditEntry || $expected === '' || !hash_equals($expected,$token)) {
+            $alerts[] = ['type'=>'danger','message'=>'This credit form has expired or you do not have permission. Please refresh the entry list.'];
+        } else {
+            $result = applyEntryCredit($pdo,$currentUser,$eventId,$itemId,(string)($_POST['credit_amount']??''),(string)($_POST['credit_reason']??''),$token,$alerts);
+            if ($result) {
+                unset($_SESSION['entry_credit_tokens'][$itemId]);
+                $_SESSION['flash_success'] = format_price($result['credit_amount']) . ' credited to ' . $result['email'] . ' for booking ' . $result['booking_ref'] . '. The entry remains active.';
+                header('Location: event_entries.php?event_id=' . $eventId . $organiserContext);
+                exit;
+            }
+        }
+        $entryCreditErrorId = $itemId;
+    } elseif ($action === 'admin_cancel_entry') {
         $alerts = [];
         if (!hash_equals($adminEntryCancelCsrf, (string)($_POST['csrf'] ?? ''))) {
             $alerts[] = ['type' => 'danger', 'message' => 'Your cancellation form has expired. Please try again.'];
@@ -373,8 +394,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $event && $pdo) {
     }
     $redir = 'event_entries.php?event_id=' . $eventId . $organiserContext;
     $redir .= '&sort=' . urlencode((string)$sortKey) . '&dir=' . urlencode((string)$sortDir);
-    header('Location: ' . $redir);
-    exit;
+    if (!$entryCreditErrorId) {
+        header('Location: ' . $redir);
+        exit;
+    }
 }
 
 $pageTitle = $event ? (string)($event['title'] ?? 'Event') : 'Event entries';
@@ -757,6 +780,9 @@ admin_layout_start($pageTitle, $organiserView ? 'ride_organiser' : 'events');
                             <div class="btn-group-mobile" role="group" aria-label="Entry actions">
                                 <a class="btn btn-sm btn-outline-secondary has-icon" href="entry_item.php?item_id=<?php echo $itemId; ?>&event_id=<?php echo (int)$eventId; ?>"><i class="fa-solid fa-eye btn-icon"></i><span class="btn-label">View</span></a>
                                 <?php if (!empty($entry['contact_email'])): ?><a class="btn btn-sm btn-outline-primary has-icon" href="finance.php?tab=requests&amp;payment_event_id=<?php echo (int)$eventId; ?>&amp;payment_entry_id=<?php echo $itemId; ?>&amp;payment_return_event_id=<?php echo (int)$eventId; ?>&amp;payment_email=<?php echo rawurlencode((string)$entry['contact_email']); ?>"><i class="fa-solid fa-sterling-sign btn-icon"></i><span class="btn-label">Request Payment</span></a><?php endif; ?>
+                                <?php if ($canCreditEntry && !empty($entry['credit_account_email'])): ?>
+                                    <button type="button" class="btn btn-sm btn-outline-success has-icon" data-entry-credit data-entry-id="<?php echo $itemId; ?>" data-booking-ref="<?php echo h((string)$entry['booking_ref']); ?>" data-account="<?php echo h(trim((string)$entry['credit_first_name'].' '.(string)$entry['credit_last_name']).' ('.(string)$entry['credit_account_email'].')'); ?>" data-rider="<?php echo h((string)$rider); ?>" data-price="<?php echo h(format_price($entryPrice)); ?>" data-credit-token="<?php if (empty($_SESSION['entry_credit_tokens'][$itemId])) $_SESSION['entry_credit_tokens'][$itemId]=bin2hex(random_bytes(24)); echo h($_SESSION['entry_credit_tokens'][$itemId]); ?>" data-bs-toggle="modal" data-bs-target="#entryCreditModal"><i class="fa-solid fa-coins btn-icon"></i><span class="btn-label">Credit</span></button>
+                                <?php endif; ?>
                                 <?php if (!$isAttendeeEvent): ?><a class="btn btn-sm btn-outline-success has-icon" href="entry_item.php?item_id=<?php echo $itemId; ?>&mode=edit&event_id=<?php echo (int)$eventId; ?>"><i class="fa-solid fa-pen-to-square btn-icon"></i><span class="btn-label">Edit</span></a><?php endif; ?>
                                 <button type="button" class="btn btn-sm btn-outline-danger has-icon" data-bs-toggle="modal" data-bs-target="#<?php echo h($adminCancelModalId); ?>"><i class="fa-solid fa-ban btn-icon"></i><span class="btn-label">Cancel</span></button>
                             </div>
@@ -855,6 +881,7 @@ admin_layout_start($pageTitle, $organiserView ? 'ride_organiser' : 'events');
 	    </div>
 <?php endif; ?>
 
+<?php include __DIR__.'/entry_credit_modal.php'; ?>
 <?php if(is_array($paymentRequestSummary)): ?><div class="modal fade" id="paymentRequestCompleteModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Payment request successful</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><p>The payment request has been emailed.</p><dl class="row mb-0"><dt class="col-sm-4">Recipient</dt><dd class="col-sm-8"><?php echo h((string)$paymentRequestSummary['email']); ?></dd><dt class="col-sm-4">Amount</dt><dd class="col-sm-8"><?php echo format_price((float)$paymentRequestSummary['amount']); ?></dd><dt class="col-sm-4">Description</dt><dd class="col-sm-8"><?php echo h((string)$paymentRequestSummary['description']); ?></dd></dl></div><div class="modal-footer"><button type="button" class="btn btn-success" data-bs-dismiss="modal">Close</button></div></div></div></div><?php endif; ?>
 
 <script>

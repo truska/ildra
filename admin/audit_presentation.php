@@ -10,7 +10,7 @@ function auditDisplayDatetime(mixed $value): string
 function auditReadableLabel(string $key): string
 {
     return [
-        'user'=>'User', 'person'=>'Person', 'horse'=>'Horse', 'settings'=>'Settings',
+        'booking_item'=>'Booking entry', 'credited_user_id'=>'Credited user ID', 'booking_ref'=>'Booking reference', 'event_id'=>'Ride ID', 'user'=>'User', 'person'=>'Person', 'horse'=>'Horse', 'settings'=>'Settings',
         'live_email'=>'Live email delivery', 'campaign_email'=>'Campaign email',
         'home'=>'Home page', 'global'=>'General site settings', 'company'=>'Company details',
         'footer'=>'Footer', 'footer.socials'=>'Footer social links', 'footer.partners'=>'Footer partners',
@@ -30,7 +30,7 @@ function auditReadableLabel(string $key): string
 function auditReadableAction(string $key): string
 {
     return [
-        'settings.update'=>'Changed settings', 'users.change_role'=>'Changed user role',
+        'finance.entry_credit'=>'Applied entry account credit', 'settings.update'=>'Changed settings', 'users.change_role'=>'Changed user role',
         'users.reset_password'=>'Reset user password', 'users.impersonation_start'=>'Started acting as user',
         'users.impersonation_end'=>'Stopped acting as user', 'users.archive'=>'Archived user',
         'users.delete'=>'Deleted user', 'archives.archive'=>'Archived record',
@@ -84,6 +84,7 @@ function auditReadableSummary(array $record): string
         if (count($changes)>3) $text.='; plus '.(count($changes)-3).' more changes';
         return mb_strimwidth($text,0,320,'…');
     }
+    if ($record['action_key'] === 'finance.entry_credit') return 'Credit £'.number_format((float)($record['detail']['amount']??0),2).' for booking '.($record['detail']['booking_ref']??'').' — '.($record['detail']['reason']??'');
     if (isset($record['detail']['new_role'])) return 'New role: '.ucfirst((string)$record['detail']['new_role']);
     if (isset($record['detail']['target_email'])) return 'Affected login: '.(string)$record['detail']['target_email'];
     return $record['detail'] ? 'Recorded details available below.' : 'No additional detail was recorded for this action.';
