@@ -7,8 +7,9 @@ and confirmation actions enforce the same access as the Horses page.
 ## Using the tool
 
 1. Review the unrequested list and select the purchases to include.
-2. **Display Report** opens a compact report for screenshots. Columns size to their contents, with
-   longer details wrapping when the available width is reached. This does not
+2. **Display Report** opens an A4 portrait-width report for screenshots (190mm content width,
+   allowing 10mm print margins). Columns size to their contents and longer details
+   wrap within that width. Print / Save PDF also uses A4 portrait. This does not
    mark anything Requested or send an email. It captures the selected report in
    the operator's session for two hours (up to ten open reports per session).
 3. Screenshot the report or use **Print / Save PDF**, then send your copy manually.

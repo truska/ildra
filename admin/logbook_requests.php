@@ -55,11 +55,12 @@ $more=count($history)>25;$history=array_slice($history,0,25);
 admin_layout_start('Request Logbooks','horses');
 ?>
 <style>
-#logbook-request-report { width:fit-content; max-width:100%; background:#fff; }
+#logbook-request-report { width:190mm; max-width:100%; box-sizing:border-box; background:#fff; }
 #logbook-request-report h4 { font-size:1.15rem; }
 #logbook-request-report p { margin-bottom:.5rem; }
-.logbook-request-table { width:auto; max-width:100%; table-layout:auto; font-size:.8rem; line-height:1.3; }
-.logbook-request-table th, .logbook-request-table .request-short { white-space:nowrap; }
+.logbook-request-table { width:auto; max-width:100%; table-layout:auto; font-size:.75rem; line-height:1.3; }
+.logbook-request-table th { white-space:normal; }
+.logbook-request-table .request-short { white-space:nowrap; }
 .logbook-request-table > :not(caption) > * > * { padding:.25rem .3rem; }
 .logbook-request-table td { vertical-align:top; overflow-wrap:anywhere; }
 .logbook-request-table .request-user-name { display:block; margin-top:.15rem; font-size:.92em; }
@@ -69,7 +70,7 @@ admin_layout_start('Request Logbooks','horses');
 .admin-content { padding:1rem !important; }
 <?php endif; ?>
 @media print {
-    @page { size:landscape; margin:10mm; }
+    @page { size:A4 portrait; margin:10mm; }
     body > :not(.admin-shell) { display:none !important; }
     .admin-shell { display:block !important; }
     .admin-shell > :not(.admin-content) { display:none !important; }
@@ -80,7 +81,7 @@ admin_layout_start('Request Logbooks','horses');
     #logbook-request-report .table-responsive { overflow:visible; }
     #logbook-request-report .request-selection { display:none; }
     #logbook-request-report tr { break-inside:avoid; }
-    .logbook-request-table { font-size:8.5pt; min-width:0; }
+    .logbook-request-table { font-size:8pt; min-width:0; }
     .logbook-request-table td { overflow-wrap:anywhere; }
 }
 </style>
