@@ -199,7 +199,7 @@ $tableColumns=[
     'role'=>['label'=>'Role','sortable'=>true,'filter'=>'select','form'=>$filterForm,'options'=>['developer'=>'Developer','superadmin'=>'SuperAdmin','admin'=>'Admin','manager'=>'Manager','organiser'=>'Organiser','user'=>'User']],
     'status'=>['label'=>'Status','sortable'=>true,'filter'=>'select','form'=>$filterForm,'options'=>['active'=>'Active'],'value'=>static fn(array $r):string=>!empty($r['is_archived'])?'archived':'active'],
     'weekly'=>['label'=>'Ride Reminders and Updates','sortable'=>true,'filter'=>'select','form'=>$filterForm,'options'=>['1'=>'Yes','0'=>'No'],'value'=>static fn(array $r):string=>!empty($r['ride_notice_opt_in'])?'1':'0'],
-    'last_login'=>['label'=>'Last login','field'=>'last_login_at','sortable'=>true,'filter'=>'text','placeholder'=>'Search last login','form'=>$filterForm],
+    'last_login'=>['label'=>'Last login','field'=>'last_login_at','sortable'=>true,'filter'=>'text','placeholder'=>'Search last login','form'=>$filterForm,'value'=>static fn(array $r):string=>admin_display_datetime($r['last_login_at']??null,''),'sort_value'=>static fn(array $r):string=>(string)($r['last_login_at']??'')],
     'actions'=>['label'=>'Actions'],
 ];
 $subscriptionColumns = ['weekly'=>'Ride Reminders and Updates'];
@@ -239,7 +239,7 @@ admin_layout_start('Users', 'users');
                     <?php
                     $fullName = trim(($userRow['first_name'] ?? '') . ' ' . ($userRow['last_name'] ?? ''));
                     $fullName = $fullName !== '' ? $fullName : '—';
-                    $lastLogin = $userRow['last_login_at'] ? h($userRow['last_login_at']) : '—';
+                    $lastLogin = h(admin_display_datetime($userRow['last_login_at'] ?? null));
                     ?>
                     <tr>
                         <td><?php echo h($fullName); ?></td>
