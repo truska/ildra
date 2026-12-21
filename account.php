@@ -1475,7 +1475,7 @@ $accountIntroAutoOpen = false;
                                             <label class="form-label fw-bold">Address <span class="text-danger">*</span></label>
                                             <textarea class="form-control" name="address" rows="4" placeholder="House number, street, town" required><?php echo h($editPerson['address'] ?? ''); ?></textarea>
                                         </div></div></div>
-<div class="col-12">
+<div class="col-12 col-md-6">
                                             <label class="form-label fw-bold">Rider qualification level</label>
                                             <select class="form-select" name="qualification_id">
                                                 <option value="">None</option>
@@ -1483,6 +1483,13 @@ $accountIntroAutoOpen = false;
                                                     <option value="<?php echo (int)($qualification['id'] ?? 0); ?>" <?php echo ((int)($editPerson['qualification_id'] ?? 0) === (int)($qualification['id'] ?? 0)) ? 'selected' : ''; ?>><?php echo h($qualification['name'] ?? ''); ?></option>
                                                 <?php endforeach; ?>
                                             </select>
+                                        </div>
+                                        <div class="col-12 col-md-6">
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="checkbox" id="person_ride_notice" name="ride_notice_opt_in" value="1" <?php echo !empty(($action ?? '') === 'save_person' ? ($_POST['ride_notice_opt_in'] ?? 0) : ($editPerson['ride_notice_opt_in'] ?? 0)) ? 'checked' : ''; ?> aria-describedby="person_ride_notice_help">
+                                                <label class="form-check-label" for="person_ride_notice">Weekly Ride Notifications</label>
+                                                <div class="form-text" id="person_ride_notice_help">Receive the weekly ride notification and other reminders and updates. Untick to opt out.</div>
+                                            </div>
                                         </div>
 <div class="col-12 col-md-6">
                                             <label class="form-label fw-bold">Emergency contact name <span class="text-danger">*</span></label>
