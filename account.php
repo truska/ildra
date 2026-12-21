@@ -338,6 +338,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     if (($_POST['email_change_choice'] ?? '') !== 'original') {
                         $count = accountEmailChangeApply($pdo, $userId, $pending, $_POST);
                     }
+                    accountSyncNotificationPreferences($pdo, $userId, $pending['direction'] === 'people' ? null : (int)$pending['primary_id'], !empty($details['ride_notice_opt_in']));
                     $pdo->commit();
                     if ($pending['direction'] === 'people') $_SESSION['user'] = array_merge($_SESSION['user'], $updated);
                     elseif ($count) $_SESSION['user']['email'] = $pending['new'];
@@ -361,7 +362,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 header('Location: ' . $basePath . '/account?view=my-account');
                 exit;
             }
-            $updatedDetails = updateOwnUserDetails($pdo, $userId, $_POST, $alerts);
+            $updatedDetails = accountSaveNotificationDetails($pdo, $userId, $_POST, $alerts);
             if ($updatedDetails && !$alerts) {
                 $_SESSION['user'] = array_merge($_SESSION['user'] ?? [], $updatedDetails);
                 $_SESSION['flash_success'] = 'Your account details have been updated.';
@@ -411,7 +412,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 header('Location: ' . $basePath . '/account?view=people');
                 exit;
             }
-            $savedId = savePersonForUser($pdo, $userId, $_POST, $alerts, $personId > 0 ? $personId : null);
+            $savedId = accountSaveNotificationDetails($pdo, $userId, $_POST, $alerts, $personId);
             if ($promptPerson && $personId === (int)$promptPerson['id']) $promptPerson = array_merge($promptPerson, $_POST);
             foreach ($alerts as $personAlert) {
                 if (($personAlert['field'] ?? '') === 'dob') $personDobError = (string)$personAlert['message'];

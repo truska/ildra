@@ -1677,3 +1677,19 @@ mode-600 before-image and transactionally completes only supported recovered-log
 histories. Ambiguous records remain for review. Live must pull the development
 commit and run its own preview/apply after backup; no real live data or emails
 are touched by the development tests. See the linked document for commands.
+
+## Front-end notification preference synchronisation — 21 December 2026
+
+My Account and My Profile → Edit Person now save the existing combined notification
+choice to both the active User and active owned People sharing its nonblank email
+(case-insensitive, trimmed). A Person with a different/blank email, an archived
+Person or a shared/other-owned record cannot change the User preference. Other
+owned People sharing the same email receive the same choice. Admin writers remain
+separate. No historical preferences are reconciled automatically.
+
+The existing confirmed email-change flow remains in place. After its selected
+email updates, preference synchronisation uses the resulting matching addresses.
+Normal front-end saves and synchronisation commit together, with schema setup
+before the transaction. Tests: `php scripts/tests/account_notification_preferences.php`
+uses SQLite in-memory fixtures for matching, exclusions, opt-in/out and rollback;
+no real data or email is touched.

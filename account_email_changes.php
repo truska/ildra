@@ -63,3 +63,46 @@ function accountEmailChangeApply(PDO $pdo, int $userId, array $pending, array $d
         throw $e;
     }
 }
+
+// Front-end saves only: a shared address has one notification choice.
+function accountSyncNotificationPreferences(PDO $pdo, int $userId, ?int $personId, bool $enabled): void
+{
+    $q = $pdo->prepare('SELECT email FROM users WHERE id=? AND is_archived=0');
+    $q->execute([$userId]);
+    $email = strtolower(trim((string)$q->fetchColumn()));
+    if ($email === '') return;
+    if ($personId !== null) {
+        $q = $pdo->prepare('SELECT id FROM people WHERE id=? AND owner_user_id=? AND is_archived=0 AND LOWER(TRIM(email))=?');
+        $q->execute([$personId, $userId, $email]);
+        if (!$q->fetchColumn()) return;
+    }
+    $choice = (int)$enabled;
+    $q = $pdo->prepare('UPDATE users SET general_email_opt_in=?,ride_notice_opt_in=?,renewal_reminder_opt_in=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND is_archived=0');
+    $q->execute([$choice, $choice, $choice, $userId]);
+    $q = $pdo->prepare('UPDATE people SET general_email_opt_in=?,ride_notice_opt_in=?,renewal_reminder_opt_in=?,updated_at=CURRENT_TIMESTAMP WHERE owner_user_id=? AND is_archived=0 AND LOWER(TRIM(email))=?');
+    $q->execute([$choice, $choice, $choice, $userId, $email]);
+}
+
+function accountSaveNotificationDetails(PDO $pdo, int $userId, array $data, array &$alerts, ?int $personId = null)
+{
+    // Both writers can prepare schema; do that before opening the transaction.
+    ensureMembershipTables($pdo);
+    ensureEmailCampaignTables($pdo);
+    $pdo->beginTransaction();
+    try {
+        $result = $personId === null
+            ? updateOwnUserDetails($pdo, $userId, $data, $alerts, true)
+            : savePersonForUser($pdo, $userId, $data, $alerts, $personId > 0 ? $personId : null, true);
+        if (!$result || array_filter($alerts, static fn(array $a): bool => empty($a['non_blocking']))) {
+            $pdo->rollBack();
+            return null;
+        }
+        accountSyncNotificationPreferences($pdo, $userId, $personId === null ? null : (int)$result, !empty($data['ride_notice_opt_in']));
+        $pdo->commit();
+        return $result;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        $alerts[] = ['type'=>'danger', 'message'=>'Your details and notification preferences could not be saved. Please try again.'];
+        return null;
+    }
+}
